@@ -128,7 +128,7 @@ void AConscriptCharacter::FireShot()
 	{
 		return;
 	}
-	AIronProjectile::Fire(this, GetMuzzleLocation(), AimDirection, BulletDamage, BulletSpeed, 1.6f, FLinearColor(1.f, 0.25f, 0.f));
+	AIronProjectile::Fire(this, GetMuzzleLocation(), AimDirection, BulletDamage, BulletSpeed, 1.6f, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
 }
 
 FVector AConscriptCharacter::GetMuzzleLocation() const

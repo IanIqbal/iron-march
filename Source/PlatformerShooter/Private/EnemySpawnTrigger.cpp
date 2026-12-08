@@ -54,7 +54,7 @@ void AEnemySpawnTrigger::SpawnNext()
 
 	// Enemies face left (toward where Kade comes from); the AI turns them as needed.
 	if (AConscriptCharacter* Enemy = GetWorld()->SpawnActor<AConscriptCharacter>(
-		AConscriptCharacter::StaticClass(), Location, FRotator(0.f, 180.f, 0.f), Params))
+		ConscriptClass ? ConscriptClass.Get() : AConscriptCharacter::StaticClass(), Location, FRotator(0.f, 180.f, 0.f), Params))
 	{
 		Enemy->bFiresLow = FMath::FRand() < LowShooterChance;
 	}

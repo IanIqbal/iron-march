@@ -47,6 +47,6 @@ void AExplosiveBarrel::HandleDeath(AController* Killer)
 
 void AExplosiveBarrel::Explode()
 {
-	AIronExplosion::Explode(GetWorld(), GetActorLocation(), ExplosionDamage, ExplosionRadius, this, KillerController.Get());
+	AIronExplosion::Explode(GetWorld(), GetActorLocation(), ExplosionDamage, ExplosionRadius, this, KillerController.Get(), ExplosionClass);
 	Destroy();
 }

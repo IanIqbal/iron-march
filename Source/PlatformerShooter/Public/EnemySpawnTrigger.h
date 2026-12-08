@@ -21,6 +21,10 @@ class PLATFORMERSHOOTER_API AEnemySpawnTrigger : public AActor
 public:
 	AEnemySpawnTrigger();
 
+	/** Which enemy to spawn (set to BP_Conscript in BP_EnemySpawnTrigger; override per trigger for other enemy types). */
+	UPROPERTY(EditAnywhere, Category = "Wave")
+	TSubclassOf<AConscriptCharacter> ConscriptClass;
+
 	UPROPERTY(EditAnywhere, Category = "Wave", meta = (ClampMin = "1"))
 	int32 EnemyCount = 4;
 

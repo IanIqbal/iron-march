@@ -10,6 +10,7 @@
 class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
+class AIronExplosion;
 
 /**
  * A fast, visible bullet (not an instant hitscan), so players can see and dodge enemy fire.
@@ -25,9 +26,15 @@ class PLATFORMERSHOOTER_API AIronProjectile : public AActor
 public:
 	AIronProjectile();
 
-	/** Spawns and launches a bullet. Shooter is the pawn who fired (used for damage credit and team). */
+	/** Spawns and launches a bullet. Shooter is the pawn who fired (used for damage credit and team).
+	 *  BulletClass lets a Blueprint child (e.g. BP_IronProjectile) be spawned; null = this C++ class. */
 	static AIronProjectile* Fire(APawn* Shooter, const FVector& Location, const FVector& Direction,
-		float Damage, float Speed, float Size, const FLinearColor& Color);
+		float Damage, float Speed, float Size, const FLinearColor& Color,
+		TSubclassOf<AIronProjectile> BulletClass = nullptr);
+
+	/** The small flash spawned where the bullet hits something. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
+	TSubclassOf<AIronExplosion> ImpactEffectClass;
 
 protected:
 	virtual void BeginPlay() override;

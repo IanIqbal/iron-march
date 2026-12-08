@@ -222,7 +222,7 @@ void AKadeCharacter::OnGrenadePressed()
 	// Add some of Kade's running speed so grenades don't feel slow when thrown on the move.
 	const FVector Velocity = ThrowDirection * ThrowSpeed + FVector(GetVelocity().X * 0.5f, 0.f, 0.f);
 
-	AIronGrenade::Throw(this, GetMuzzleLocation(), Velocity);
+	AIronGrenade::Throw(this, GetMuzzleLocation(), Velocity, GrenadeClass);
 	--Grenades;
 	GrenadeCooldown = ThrowCooldown;
 }
@@ -375,7 +375,7 @@ void AKadeCharacter::FireOneShot()
 	const FVector Direction = IronMarch::RotateInPlane(AimDirection, FMath::FRandRange(-SpreadDegrees, SpreadDegrees));
 	const FVector Muzzle = GetMuzzleLocation();
 
-	AIronProjectile::Fire(this, Muzzle, Direction, BulletDamage, BulletSpeed, 1.f, TracerYellow);
+	AIronProjectile::Fire(this, Muzzle, Direction, BulletDamage, BulletSpeed, 1.f, TracerYellow, ProjectileClass);
 	AIronExplosion::SpawnEffect(GetWorld(), Muzzle, 18.f, TracerYellow, 0.05f); // muzzle flash
 
 	--AmmoInMagazine;

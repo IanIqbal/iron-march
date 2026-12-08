@@ -22,12 +22,14 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Damages everything within Radius (less at the edge) and shows a fireball. */
+	/** Damages everything within Radius (less at the edge) and shows a fireball.
+	 *  EffectClass picks which explosion class (e.g. BP_IronExplosion) to show; null = this C++ class. */
 	static void Explode(UWorld* World, const FVector& Location, float Damage, float Radius,
-		AActor* DamageCauser, AController* InstigatedBy);
+		AActor* DamageCauser, AController* InstigatedBy, TSubclassOf<AIronExplosion> EffectClass = nullptr);
 
 	/** Only the visual effect, no damage. */
-	static void SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration);
+	static void SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration,
+		TSubclassOf<AIronExplosion> EffectClass = nullptr);
 
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Explosion")

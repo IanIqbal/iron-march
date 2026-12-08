@@ -8,6 +8,7 @@
 
 class UStaticMeshComponent;
 class UHealthComponent;
+class AIronProjectile;
 
 /**
  * The enemy's body: movement, health, gun and visuals.
@@ -57,6 +58,10 @@ public:
 	/** Distance from the shoulder to the gun's muzzle, where bullets appear. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
 	float MuzzleLength = 75.f;
+
+	/** Which bullet class this Conscript fires (set to BP_IronProjectile in BP_Conscript). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
+	TSubclassOf<AIronProjectile> ProjectileClass;
 
 protected:
 	virtual void BeginPlay() override;

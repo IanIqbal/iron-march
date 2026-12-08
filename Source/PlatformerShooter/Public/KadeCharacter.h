@@ -11,6 +11,8 @@ class USpringArmComponent;
 class UStaticMeshComponent;
 class UHealthComponent;
 class UIronMarchInput;
+class AIronProjectile;
+class AIronGrenade;
 struct FInputActionValue;
 
 /**
@@ -69,6 +71,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
 	float ReloadTime = 1.4f;
 
+	/** Which bullet class the rifle fires (set to BP_IronProjectile in BP_Kade). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
+	TSubclassOf<AIronProjectile> ProjectileClass;
+
 	// --- Grenades ----------------------------------------------------------
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	int32 StartingGrenades = 3;
@@ -78,6 +84,10 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	float ThrowCooldown = 0.6f;
+
+	/** Which grenade class Kade throws (set to BP_IronGrenade in BP_Kade). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
+	TSubclassOf<AIronGrenade> GrenadeClass;
 
 protected:
 	virtual void BeginPlay() override;

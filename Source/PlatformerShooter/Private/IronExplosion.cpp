@@ -18,7 +18,7 @@ AIronExplosion::AIronExplosion()
 }
 
 void AIronExplosion::Explode(UWorld* World, const FVector& Location, float Damage, float Radius,
-	AActor* DamageCauser, AController* InstigatedBy)
+	AActor* DamageCauser, AController* InstigatedBy, TSubclassOf<AIronExplosion> EffectClass)
 {
 	if (!World)
 	{
@@ -35,10 +35,11 @@ void AIronExplosion::Explode(UWorld* World, const FVector& Location, float Damag
 	UGameplayStatics::ApplyRadialDamageWithFalloff(World, Damage, Damage * 0.3f, Location,
 		Radius * 0.5f, Radius, 1.f, UDamageType::StaticClass(), IgnoreActors, DamageCauser, InstigatedBy);
 
-	SpawnEffect(World, Location, Radius * 0.8f, FLinearColor(1.f, 0.45f, 0.05f), 0.35f);
+	SpawnEffect(World, Location, Radius * 0.8f, FLinearColor(1.f, 0.45f, 0.05f), 0.35f, EffectClass);
 }
 
-void AIronExplosion::SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration)
+void AIronExplosion::SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration,
+	TSubclassOf<AIronExplosion> EffectClass)
 {
 	if (!World)
 	{
@@ -46,7 +47,8 @@ void AIronExplosion::SpawnEffect(UWorld* World, const FVector& Location, float R
 	}
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	if (AIronExplosion* Effect = World->SpawnActor<AIronExplosion>(AIronExplosion::StaticClass(), Location, FRotator::ZeroRotator, Params))
+	if (AIronExplosion* Effect = World->SpawnActor<AIronExplosion>(
+		EffectClass ? EffectClass.Get() : AIronExplosion::StaticClass(), Location, FRotator::ZeroRotator, Params))
 	{
 		Effect->MaxRadius = Radius;
 		Effect->Duration = Duration;

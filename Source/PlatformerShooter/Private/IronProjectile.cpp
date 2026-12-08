@@ -43,10 +43,12 @@ AIronProjectile::AIronProjectile()
 	Movement->MaxSpeed = 0.f;                 // 0 = no limit
 	Movement->bConstrainToPlane = true;       // stay on the play plane
 	Movement->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));
+
+	ImpactEffectClass = AIronExplosion::StaticClass();
 }
 
 AIronProjectile* AIronProjectile::Fire(APawn* Shooter, const FVector& Location, const FVector& Direction,
-	float Damage, float Speed, float Size, const FLinearColor& Color)
+	float Damage, float Speed, float Size, const FLinearColor& Color, TSubclassOf<AIronProjectile> BulletClass)
 {
 	if (!Shooter || !Shooter->GetWorld())
 	{
@@ -56,7 +58,7 @@ AIronProjectile* AIronProjectile::Fire(APawn* Shooter, const FVector& Location, 
 	// "Deferred" spawn lets us set team, damage and speed BEFORE the bullet starts moving and checking overlaps.
 	const FTransform SpawnTransform(Direction.Rotation(), Location);
 	AIronProjectile* Bullet = Shooter->GetWorld()->SpawnActorDeferred<AIronProjectile>(
-		AIronProjectile::StaticClass(), SpawnTransform, Shooter, Shooter, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		BulletClass ? BulletClass.Get() : AIronProjectile::StaticClass(), SpawnTransform, Shooter, Shooter, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Bullet)
 	{
 		return nullptr;
@@ -104,13 +106,13 @@ void AIronProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AA
 	}
 
 	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
-	AIronExplosion::SpawnEffect(GetWorld(), GetActorLocation(), 25.f, Color, 0.1f);
+	AIronExplosion::SpawnEffect(GetWorld(), GetActorLocation(), 25.f, Color, 0.1f, ImpactEffectClass);
 	Destroy();
 }
 
 void AIronProjectile::HandleStop(const FHitResult& ImpactResult)
 {
 	// Hit a wall or the floor.
-	AIronExplosion::SpawnEffect(GetWorld(), ImpactResult.ImpactPoint, 15.f, FLinearColor(0.6f, 0.6f, 0.6f), 0.1f);
+	AIronExplosion::SpawnEffect(GetWorld(), ImpactResult.ImpactPoint, 15.f, FLinearColor(0.6f, 0.6f, 0.6f), 0.1f, ImpactEffectClass);
 	Destroy();
 }

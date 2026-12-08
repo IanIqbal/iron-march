@@ -39,9 +39,11 @@ AIronGrenade::AIronGrenade()
 	Movement->Friction = 0.5f;
 	Movement->bConstrainToPlane = true;
 	Movement->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));
+
+	ExplosionClass = AIronExplosion::StaticClass();
 }
 
-AIronGrenade* AIronGrenade::Throw(APawn* Thrower, const FVector& Location, const FVector& Velocity)
+AIronGrenade* AIronGrenade::Throw(APawn* Thrower, const FVector& Location, const FVector& Velocity, TSubclassOf<AIronGrenade> GrenadeClass)
 {
 	if (!Thrower || !Thrower->GetWorld())
 	{
@@ -50,7 +52,7 @@ AIronGrenade* AIronGrenade::Throw(APawn* Thrower, const FVector& Location, const
 
 	const FTransform SpawnTransform(FRotator::ZeroRotator, Location);
 	AIronGrenade* Grenade = Thrower->GetWorld()->SpawnActorDeferred<AIronGrenade>(
-		AIronGrenade::StaticClass(), SpawnTransform, Thrower, Thrower, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		GrenadeClass ? GrenadeClass.Get() : AIronGrenade::StaticClass(), SpawnTransform, Thrower, Thrower, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!Grenade)
 	{
 		return nullptr;
@@ -94,6 +96,6 @@ void AIronGrenade::Explode()
 	}
 	bExploded = true;
 
-	AIronExplosion::Explode(GetWorld(), GetActorLocation(), Damage, Radius, this, GetInstigatorController());
+	AIronExplosion::Explode(GetWorld(), GetActorLocation(), Damage, Radius, this, GetInstigatorController(), ExplosionClass);
 	Destroy();
 }

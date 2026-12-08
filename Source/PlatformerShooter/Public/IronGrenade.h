@@ -10,6 +10,7 @@
 class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
+class AIronExplosion;
 
 /**
  * Flies in an arc, bounces off the level, and explodes after a short fuse
@@ -23,8 +24,14 @@ class PLATFORMERSHOOTER_API AIronGrenade : public AActor
 public:
 	AIronGrenade();
 
-	/** Spawns a grenade moving with Velocity (world space, cm/s). */
-	static AIronGrenade* Throw(APawn* Thrower, const FVector& Location, const FVector& Velocity);
+	/** Spawns a grenade moving with Velocity (world space, cm/s).
+	 *  GrenadeClass lets a Blueprint child (e.g. BP_IronGrenade) be spawned; null = this C++ class. */
+	static AIronGrenade* Throw(APawn* Thrower, const FVector& Location, const FVector& Velocity,
+		TSubclassOf<AIronGrenade> GrenadeClass = nullptr);
+
+	/** The fireball shown when the grenade goes off. */
+	UPROPERTY(EditDefaultsOnly, Category = "Grenade")
+	TSubclassOf<AIronExplosion> ExplosionClass;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Grenade")
 	float FuseTime = 1.4f;

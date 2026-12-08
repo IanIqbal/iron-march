@@ -8,6 +8,7 @@
 
 class UStaticMeshComponent;
 class UHealthComponent;
+class AIronExplosion;
 
 UCLASS()
 class PLATFORMERSHOOTER_API AExplosiveBarrel : public AActor
@@ -33,6 +34,10 @@ public:
 	/** Short delay before exploding, so nearby barrels go off one after another (a chain reaction you can see). */
 	UPROPERTY(EditAnywhere, Category = "Barrel")
 	float ChainDelay = 0.12f;
+
+	/** The fireball shown when the barrel blows up. */
+	UPROPERTY(EditDefaultsOnly, Category = "Barrel")
+	TSubclassOf<AIronExplosion> ExplosionClass;
 
 protected:
 	virtual void BeginPlay() override;
