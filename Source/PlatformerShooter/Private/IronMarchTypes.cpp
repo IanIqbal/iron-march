@@ -76,7 +76,17 @@ void IronMarch::Paint(UStaticMeshComponent* Mesh, const FLinearColor& Color)
 	{
 		return;
 	}
-	if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0))
+
+	// Always tint a dynamic instance of M_IronGreybox. If the mesh carries any other material
+	// (e.g. one saved in the level before we switched materials), replace it.
+	UMaterialInterface* Greybox = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/IronMarch/Materials/M_IronGreybox.M_IronGreybox"));
+	UMaterialInstanceDynamic* Material = Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(0));
+	if (Greybox && (!Material || Material->Parent != Greybox))
+	{
+		Material = UMaterialInstanceDynamic::Create(Greybox, Mesh);
+		Mesh->SetMaterial(0, Material);
+	}
+	if (Material)
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 	}
