@@ -44,6 +44,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript AI")
 	float CooldownMax = 2.4f;
 
+	/** If cover blocks the view of Kade, keep walking toward him (instead of standing behind a wall forever). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript AI")
+	bool bAdvanceUntilVisible = true;
+
+	/** If walking but not moving for this long (blocked by a step, wall or barrel), jump. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript AI")
+	float StuckJumpDelay = 0.25f;
+
 protected:
 	virtual void OnPossess(APawn* InPawn) override;
 
@@ -54,6 +62,7 @@ private:
 
 	EState State = EState::Advance;
 	float StateTimer = 0.f;
+	float StuckTime = 0.f;
 	int32 ShotsLeft = 0;
 
 	/** Each Conscript stops at a slightly different distance, so a group spreads out instead of stacking. */

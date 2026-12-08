@@ -13,7 +13,7 @@ AExplosiveBarrel::AExplosiveBarrel()
 {
 	PrimaryActorTick.bCanEverTick = false;
 
-	// 70 cm wide, 110 cm tall cylinder. Its pivot is the centre, so place barrels 55 cm above the floor.
+	// 70 cm wide cylinder; its height comes from BarrelHeight (see OnConstruction).
 	Mesh = IronMarch::CreateShape(this, TEXT("Mesh"), EIronShape::Cylinder, nullptr, FVector::ZeroVector, FVector(0.7f, 0.7f, 1.1f));
 	RootComponent = Mesh;
 
@@ -29,6 +29,7 @@ AExplosiveBarrel::AExplosiveBarrel()
 void AExplosiveBarrel::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
+	Mesh->SetRelativeScale3D(FVector(0.7f, 0.7f, BarrelHeight / 100.f));
 	IronMarch::Paint(Mesh, FLinearColor(0.8f, 0.05f, 0.02f)); // bright red = "shoot me"
 }
 

@@ -3,6 +3,7 @@
 #include "ConscriptAIController.h"
 
 #include "ConscriptCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "HealthComponent.h"
 #include "IronMarchTypes.h"
 #include "Kismet/GameplayStatics.h"
@@ -88,16 +89,32 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 		Me->SetAimDirection(Aim);
 	}
 
+	const bool bCanSeePlayer = LineOfSightTo(Player);
+	const bool bTooFar = DistanceX > PreferredRange || (bAdvanceUntilVisible && !bCanSeePlayer);
 	const bool bCanWalk = (State == EState::Advance || State == EState::Cooldown);
-	if (bCanWalk && DistanceX > PreferredRange)
+	if (bCanWalk && bTooFar)
 	{
 		Me->AddMovementInput(FVector(SideToPlayer, 0.f, 0.f));
+
+		// Trying to walk but standing still means something is in the way: hop over it.
+		const bool bOnGround = Me->GetCharacterMovement()->IsMovingOnGround();
+		const bool bStuck = bOnGround && FMath::Abs(Me->GetVelocity().X) < 20.f;
+		StuckTime = bStuck ? StuckTime + DeltaSeconds : 0.f;
+		if (StuckTime > StuckJumpDelay)
+		{
+			Me->Jump();
+			StuckTime = 0.f;
+		}
+	}
+	else
+	{
+		StuckTime = 0.f;
 	}
 
 	switch (State)
 	{
 	case EState::Advance:
-		if (DistanceX <= FireRange && LineOfSightTo(Player))
+		if (DistanceX <= FireRange && bCanSeePlayer)
 		{
 			EnterState(EState::Warn);
 		}

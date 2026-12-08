@@ -44,6 +44,6 @@ namespace IronMarch
 	PLATFORMERSHOOTER_API UStaticMeshComponent* CreateShape(UObject* Owner, FName Name, EIronShape Shape,
 		USceneComponent* Parent, const FVector& Location, const FVector& Scale);
 
-	/** Gives a greybox mesh a flat colour (uses the "Color" parameter of the engine's BasicShapeMaterial). */
+	/** Gives a greybox mesh a flat colour (uses the "Color" parameter of /Game/IronMarch/Materials/M_IronGreybox). */
 	PLATFORMERSHOOTER_API void Paint(UStaticMeshComponent* Mesh, const FLinearColor& Color);
 }

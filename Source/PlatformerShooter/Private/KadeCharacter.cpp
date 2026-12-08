@@ -406,6 +406,11 @@ FVector AKadeCharacter::GetMuzzleLocation() const
 	return AimPivot->GetComponentLocation() + AimDirection * 75.f;
 }
 
+TArray<UStaticMeshComponent*> AKadeCharacter::DeathAttachedParts() const
+{
+	return { HeadMesh, HeadbandMesh };
+}
+
 bool AKadeCharacter::IsDead() const
 {
 	return Health && Health->IsDead();
@@ -420,6 +425,13 @@ void AKadeCharacter::HandleDeath(AController* Killer)
 	bWantsToFire = false;
 	GetWorldTimerManager().ClearTimer(ReloadTimer);
 	GunMesh->SetVisibility(false);
+
+	// Let the head topple together with the body (absolute scale keeps it round).
+	for (UStaticMeshComponent* Part : DeathAttachedParts())
+	{
+		Part->SetUsingAbsoluteScale(true);
+		Part->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepWorldTransform);
+	}
 
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();

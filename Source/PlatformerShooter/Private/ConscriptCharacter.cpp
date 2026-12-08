@@ -14,7 +14,7 @@ namespace
 {
 	const FLinearColor OliveUniform(0.28f, 0.32f, 0.12f);
 	const FLinearColor RedBeret(0.55f, 0.06f, 0.04f);
-	const FLinearColor GunGrey(0.08f, 0.08f, 0.08f);
+	const FLinearColor EnemyGunGrey(0.08f, 0.08f, 0.08f);
 	const FLinearColor WarningRed(1.f, 0.f, 0.f);
 }
 
@@ -28,9 +28,14 @@ AConscriptCharacter::AConscriptCharacter()
 
 	bUseControllerRotationYaw = false;
 
+	// Same size as Kade (192 cm tall). The greybox body below assumes this height.
+	GetCapsuleComponent()->InitCapsuleSize(34.f, 96.f);
+
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->MaxWalkSpeed = 280.f;
 	Move->GravityScale = 2.2f;
+	Move->JumpZVelocity = 1000.f; // ~2.3 m: enough to hop crates, low walls and barrels
+	Move->AirControl = 0.5f;
 	Move->bOrientRotationToMovement = false;
 	Move->SetPlaneConstraintEnabled(true);
 	Move->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));
@@ -57,12 +62,16 @@ void AConscriptCharacter::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	IronMarch::Paint(BodyMesh, OliveUniform);
 	IronMarch::Paint(HeadMesh, RedBeret);
-	IronMarch::Paint(GunMesh, GunGrey);
+	IronMarch::Paint(GunMesh, EnemyGunGrey);
 }
 
 void AConscriptCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Characters normally bump into each other. Bullets still hit us: they look for the Pawn object type, not this response.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, bBlocksOtherCharacters ? ECR_Block : ECR_Ignore);
+
 	Health->OnDeath.AddDynamic(this, &AConscriptCharacter::HandleDeath);
 }
 
@@ -110,7 +119,7 @@ void AConscriptCharacter::FaceDirection(float Sign)
 
 void AConscriptCharacter::SetTelegraph(bool bOn)
 {
-	IronMarch::Paint(GunMesh, bOn ? WarningRed : GunGrey);
+	IronMarch::Paint(GunMesh, bOn ? WarningRed : EnemyGunGrey);
 }
 
 void AConscriptCharacter::FireShot()
@@ -124,7 +133,12 @@ void AConscriptCharacter::FireShot()
 
 FVector AConscriptCharacter::GetMuzzleLocation() const
 {
-	return AimPivot->GetComponentLocation() + AimDirection * 75.f;
+	return AimPivot->GetComponentLocation() + AimDirection * MuzzleLength;
+}
+
+TArray<UStaticMeshComponent*> AConscriptCharacter::DeathAttachedParts() const
+{
+	return { HeadMesh };
 }
 
 bool AConscriptCharacter::IsDead() const
@@ -136,6 +150,13 @@ void AConscriptCharacter::HandleDeath(AController* Killer)
 {
 	SetTelegraph(false);
 	GunMesh->SetVisibility(false);
+
+	// Let the head topple together with the body (absolute scale keeps it round).
+	for (UStaticMeshComponent* Part : DeathAttachedParts())
+	{
+		Part->SetUsingAbsoluteScale(true);
+		Part->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepWorldTransform);
+	}
 
 	// Stop moving and stop blocking bullets and Kade.
 	GetCharacterMovement()->StopMovementImmediately();

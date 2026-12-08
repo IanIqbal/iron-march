@@ -25,6 +25,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Barrel")
 	float ExplosionRadius = 400.f;
 
+	/** Barrel height in cm. Taller than a real barrel so standing shots (about 131 cm up) can hit it.
+	 *  The pivot is the centre: place barrels at half this height above the floor. */
+	UPROPERTY(EditAnywhere, Category = "Barrel")
+	float BarrelHeight = 140.f;
+
 	/** Short delay before exploding, so nearby barrels go off one after another (a chain reaction you can see). */
 	UPROPERTY(EditAnywhere, Category = "Barrel")
 	float ChainDelay = 0.12f;

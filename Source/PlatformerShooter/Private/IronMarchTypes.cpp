@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
 FVector IronMarch::SnapToEightWay(const FVector& Direction)
@@ -48,8 +49,15 @@ UStaticMeshComponent* IronMarch::CreateShape(UObject* Owner, FName Name, EIronSh
 	// ConstructorHelpers only works while an object constructor is running.
 	ConstructorHelpers::FObjectFinder<UStaticMesh> MeshFinder(Path);
 
+	// Our own flat-colour material (a "Color" parameter wired to Base Color), so Paint() can tint it.
+	ConstructorHelpers::FObjectFinder<UMaterialInterface> MaterialFinder(TEXT("/Game/IronMarch/Materials/M_IronGreybox.M_IronGreybox"));
+
 	UStaticMeshComponent* Mesh = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
 	Mesh->SetStaticMesh(MeshFinder.Object);
+	if (MaterialFinder.Succeeded())
+	{
+		Mesh->SetMaterial(0, MaterialFinder.Object);
+	}
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->CanCharacterStepUpOn = ECB_No;

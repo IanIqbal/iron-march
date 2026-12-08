@@ -45,10 +45,18 @@ public:
 	bool bFiresLow = false;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
-	float BulletDamage = 8.f;
+	float BulletDamage = 6.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
 	float BulletSpeed = 1800.f; // slow enough to see and dodge
+
+	/** If false, Conscripts walk through each other (and through Kade), so a group never piles up. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
+	bool bBlocksOtherCharacters = false;
+
+	/** Distance from the shoulder to the gun's muzzle, where bullets appear. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
+	float MuzzleLength = 75.f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -56,6 +64,9 @@ protected:
 private:
 	UFUNCTION()
 	void HandleDeath(AController* Killer);
+
+	/** Parts that fall over with the body when this Conscript dies. */
+	TArray<UStaticMeshComponent*> DeathAttachedParts() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Conscript")
 	TObjectPtr<UHealthComponent> Health;

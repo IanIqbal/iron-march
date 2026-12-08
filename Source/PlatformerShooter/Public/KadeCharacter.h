@@ -110,6 +110,9 @@ private:
 	UFUNCTION()
 	void HandleDeath(AController* Killer);
 
+	/** Parts that fall over with the body when Kade dies. */
+	TArray<UStaticMeshComponent*> DeathAttachedParts() const;
+
 	// --- Components --------------------------------------------------------
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
