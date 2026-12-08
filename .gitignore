@@ -1,0 +1,43 @@
+# --- Unreal Engine generated folders ---
+Binaries/
+Build/*
+!Build/*/
+Build/*/**
+!Build/**/*.ico
+!Build/**/*.png
+DerivedDataCache/
+Intermediate/
+Saved/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# --- IDE / project files (regenerated from the .uproject) ---
+*.xcworkspace/
+*.xcodeproj/
+*.sln
+*.suo
+*.VC.db
+*.opensdf
+*.sdf
+.vs/
+.vscode/
+.idea/
+
+# --- Compiled / build artifacts ---
+*.app
+*.dylib
+*.dSYM/
+*.a
+*.o
+*.pdb
+*.dll
+*.exe
+*.ipa
+*.apk
+
+# --- OS junk ---
+.DS_Store
+Thumbs.db
+
+# --- Claude Code local settings ---
+.claude/settings.local.json

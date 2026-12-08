@@ -1,0 +1,65 @@
+// Iron March - health component.
+
+#include "HealthComponent.h"
+
+#include "GameFramework/Actor.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
+
+UHealthComponent::UHealthComponent()
+{
+	PrimaryComponentTick.bCanEverTick = false; // health only changes on events, no need to tick
+}
+
+void UHealthComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	CurrentHealth = MaxHealth;
+
+	// Every actor has OnTakeAnyDamage. UGameplayStatics::ApplyDamage / ApplyRadialDamage end up here.
+	GetOwner()->OnTakeAnyDamage.AddDynamic(this, &UHealthComponent::HandleAnyDamage);
+}
+
+void UHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,
+	AController* InstigatedBy, AActor* DamageCauser)
+{
+	if (bIsDead || Damage <= 0.f)
+	{
+		return;
+	}
+
+	// No friendly fire: if whoever caused this is on my team, ignore it.
+	// (Neutral things like barrels can always be hurt.)
+	const APawn* Attacker = InstigatedBy ? InstigatedBy->GetPawn() : nullptr;
+	if (Team != EIronTeam::Neutral && Attacker && GetTeamOf(Attacker) == Team)
+	{
+		return;
+	}
+
+	CurrentHealth = FMath::Max(CurrentHealth - Damage, 0.f);
+	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
+
+	if (CurrentHealth <= 0.f)
+	{
+		bIsDead = true;
+		OnDeath.Broadcast(InstigatedBy);
+	}
+}
+
+bool UHealthComponent::Heal(float Amount)
+{
+	if (bIsDead || IsFull() || Amount <= 0.f)
+	{
+		return false;
+	}
+	CurrentHealth = FMath::Min(CurrentHealth + Amount, MaxHealth);
+	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
+	return true;
+}
+
+EIronTeam UHealthComponent::GetTeamOf(const AActor* Actor)
+{
+	const UHealthComponent* Health = Actor ? Actor->FindComponentByClass<UHealthComponent>() : nullptr;
+	return Health ? Health->Team : EIronTeam::Neutral;
+}

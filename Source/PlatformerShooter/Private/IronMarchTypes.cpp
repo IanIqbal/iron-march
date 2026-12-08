@@ -1,0 +1,75 @@
+// Iron March - shared helpers.
+
+#include "IronMarchTypes.h"
+
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+FVector IronMarch::SnapToEightWay(const FVector& Direction)
+{
+	if (FMath::IsNearlyZero(Direction.X) && FMath::IsNearlyZero(Direction.Z))
+	{
+		return FVector(1.f, 0.f, 0.f);
+	}
+
+	// Angle on screen, then round it to a multiple of 45 degrees.
+	const float Angle = FMath::Atan2(Direction.Z, Direction.X);
+	const float Step = UE_PI / 4.f;
+	const float Snapped = FMath::RoundToFloat(Angle / Step) * Step;
+
+	// Snap tiny floating point errors (e.g. cos(90) = 0.0000001) to exactly zero.
+	FVector Result(FMath::Cos(Snapped), 0.f, FMath::Sin(Snapped));
+	if (FMath::IsNearlyZero(Result.X, 1e-4f)) { Result.X = 0.f; }
+	if (FMath::IsNearlyZero(Result.Z, 1e-4f)) { Result.Z = 0.f; }
+	return Result.GetSafeNormal();
+}
+
+FVector IronMarch::RotateInPlane(const FVector& Direction, float Degrees)
+{
+	const float Radians = FMath::DegreesToRadians(Degrees);
+	const float Cos = FMath::Cos(Radians);
+	const float Sin = FMath::Sin(Radians);
+	return FVector(Direction.X * Cos - Direction.Z * Sin, 0.f, Direction.X * Sin + Direction.Z * Cos);
+}
+
+UStaticMeshComponent* IronMarch::CreateShape(UObject* Owner, FName Name, EIronShape Shape,
+	USceneComponent* Parent, const FVector& Location, const FVector& Scale)
+{
+	const TCHAR* Path = TEXT("/Engine/BasicShapes/Cube.Cube");
+	switch (Shape)
+	{
+	case EIronShape::Sphere:   Path = TEXT("/Engine/BasicShapes/Sphere.Sphere");     break;
+	case EIronShape::Cylinder: Path = TEXT("/Engine/BasicShapes/Cylinder.Cylinder"); break;
+	default: break;
+	}
+
+	// ConstructorHelpers only works while an object constructor is running.
+	ConstructorHelpers::FObjectFinder<UStaticMesh> MeshFinder(Path);
+
+	UStaticMeshComponent* Mesh = Owner->CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Mesh->SetStaticMesh(MeshFinder.Object);
+	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Mesh->SetGenerateOverlapEvents(false);
+	Mesh->CanCharacterStepUpOn = ECB_No;
+	Mesh->SetRelativeLocation(Location);
+	Mesh->SetRelativeScale3D(Scale);
+	if (Parent)
+	{
+		Mesh->SetupAttachment(Parent);
+	}
+	return Mesh;
+}
+
+void IronMarch::Paint(UStaticMeshComponent* Mesh, const FLinearColor& Color)
+{
+	if (!Mesh)
+	{
+		return;
+	}
+	if (UMaterialInstanceDynamic* Material = Mesh->CreateDynamicMaterialInstance(0))
+	{
+		Material->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+}

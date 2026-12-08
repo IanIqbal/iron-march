@@ -1,0 +1,116 @@
+// Iron March - bullets.
+
+#include "IronProjectile.h"
+
+#include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+#include "GameFramework/DamageType.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/ProjectileMovementComponent.h"
+#include "HealthComponent.h"
+#include "IronExplosion.h"
+#include "Kismet/GameplayStatics.h"
+
+AIronProjectile::AIronProjectile()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	InitialLifeSpan = 2.f; // bullets that miss everything clean themselves up
+
+	// Collision rules (see class comment):
+	//   WorldStatic  -> Block   (walls and floors stop the bullet)
+	//   WorldDynamic -> Overlap (barrels; HandleOverlap decides)
+	//   Pawn         -> Overlap (characters; HandleOverlap decides)
+	Collision = CreateDefaultSubobject<USphereComponent>(TEXT("Collision"));
+	Collision->InitSphereRadius(8.f);
+	Collision->SetCollisionObjectType(ECC_WorldDynamic);
+	Collision->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	Collision->SetCollisionResponseToAllChannels(ECR_Ignore);
+	Collision->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	Collision->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	Collision->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	Collision->SetGenerateOverlapEvents(true);
+	RootComponent = Collision;
+
+	// A stretched sphere reads as a tracer.
+	Visual = IronMarch::CreateShape(this, TEXT("Visual"), EIronShape::Sphere, Collision, FVector::ZeroVector, FVector(0.5f, 0.15f, 0.15f));
+	Visual->SetCastShadow(false);
+
+	Movement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("Movement"));
+	Movement->ProjectileGravityScale = 0.f;   // bullets fly straight
+	Movement->bRotationFollowsVelocity = true;
+	Movement->InitialSpeed = 4000.f;
+	Movement->MaxSpeed = 0.f;                 // 0 = no limit
+	Movement->bConstrainToPlane = true;       // stay on the play plane
+	Movement->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));
+}
+
+AIronProjectile* AIronProjectile::Fire(APawn* Shooter, const FVector& Location, const FVector& Direction,
+	float Damage, float Speed, float Size, const FLinearColor& Color)
+{
+	if (!Shooter || !Shooter->GetWorld())
+	{
+		return nullptr;
+	}
+
+	// "Deferred" spawn lets us set team, damage and speed BEFORE the bullet starts moving and checking overlaps.
+	const FTransform SpawnTransform(Direction.Rotation(), Location);
+	AIronProjectile* Bullet = Shooter->GetWorld()->SpawnActorDeferred<AIronProjectile>(
+		AIronProjectile::StaticClass(), SpawnTransform, Shooter, Shooter, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!Bullet)
+	{
+		return nullptr;
+	}
+
+	Bullet->Team = UHealthComponent::GetTeamOf(Shooter);
+	Bullet->Damage = Damage;
+	Bullet->Color = Color;
+	Bullet->Movement->InitialSpeed = Speed;
+	Bullet->Movement->MaxSpeed = Speed;
+	Bullet->Visual->SetRelativeScale3D(FVector(0.5f, 0.15f, 0.15f) * Size);
+
+	UGameplayStatics::FinishSpawningActor(Bullet, SpawnTransform);
+	return Bullet;
+}
+
+void AIronProjectile::BeginPlay()
+{
+	Super::BeginPlay();
+
+	IronMarch::Paint(Visual, Color);
+	Collision->OnComponentBeginOverlap.AddDynamic(this, &AIronProjectile::HandleOverlap);
+	Movement->OnProjectileStop.AddDynamic(this, &AIronProjectile::HandleStop);
+}
+
+void AIronProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	if (!OtherActor || OtherActor == GetInstigator() || IsActorBeingDestroyed())
+	{
+		return;
+	}
+
+	// Only things with health can be shot; everything else (triggers, other bullets) is ignored.
+	const UHealthComponent* Health = OtherActor->FindComponentByClass<UHealthComponent>();
+	if (!Health || Health->IsDead())
+	{
+		return;
+	}
+
+	// Fly through friends.
+	if (Team != EIronTeam::Neutral && Health->Team == Team)
+	{
+		return;
+	}
+
+	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
+	AIronExplosion::SpawnEffect(GetWorld(), GetActorLocation(), 25.f, Color, 0.1f);
+	Destroy();
+}
+
+void AIronProjectile::HandleStop(const FHitResult& ImpactResult)
+{
+	// Hit a wall or the floor.
+	AIronExplosion::SpawnEffect(GetWorld(), ImpactResult.ImpactPoint, 15.f, FLinearColor(0.6f, 0.6f, 0.6f), 0.1f);
+	Destroy();
+}
