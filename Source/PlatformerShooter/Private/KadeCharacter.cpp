@@ -15,7 +15,6 @@
 #include "IronExplosion.h"
 #include "IronGrenade.h"
 #include "IronMarchGameMode.h"
-#include "IronMarchInput.h"
 #include "IronMarchPlayerController.h"
 #include "IronMarchTypes.h"
 #include "IronProjectile.h"
@@ -128,16 +127,20 @@ void AKadeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	// Build the controls (see IronMarchInput.h for the full list) and switch them on for this player.
-	InputSet = NewObject<UIronMarchInput>(this);
-	InputSet->Build();
+	// The input assets are set in BP_Kade's class defaults. Without them Kade can't be controlled.
+	if (!InputMapping)
+	{
+		UE_LOG(LogTemp, Error, TEXT("%s has no InputMapping set. Assign IMC_IronMarch in BP_Kade's class defaults."), *GetName());
+		return;
+	}
 
+	// Switch the controls on for this player. Clearing first stops old mappings from stacking up on respawn.
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 		{
 			Subsystem->ClearAllMappings();
-			Subsystem->AddMappingContext(InputSet->Context, 0);
+			Subsystem->AddMappingContext(InputMapping, 0);
 		}
 	}
 
@@ -149,20 +152,20 @@ void AKadeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	}
 
 	// "Triggered" fires every frame while held; "Completed" fires once on release (with a zero value).
-	Input->BindAction(InputSet->Move,    ETriggerEvent::Triggered, this, &AKadeCharacter::OnMove);
-	Input->BindAction(InputSet->Move,    ETriggerEvent::Completed, this, &AKadeCharacter::OnMove);
-	Input->BindAction(InputSet->Aim,     ETriggerEvent::Triggered, this, &AKadeCharacter::OnAimStick);
-	Input->BindAction(InputSet->Aim,     ETriggerEvent::Completed, this, &AKadeCharacter::OnAimStick);
-	Input->BindAction(InputSet->Jump,    ETriggerEvent::Started,   this, &AKadeCharacter::OnJumpPressed);
-	Input->BindAction(InputSet->Jump,    ETriggerEvent::Completed, this, &AKadeCharacter::OnJumpReleased);
-	Input->BindAction(InputSet->Crouch,  ETriggerEvent::Started,   this, &AKadeCharacter::OnCrouchPressed);
-	Input->BindAction(InputSet->Crouch,  ETriggerEvent::Completed, this, &AKadeCharacter::OnCrouchReleased);
-	Input->BindAction(InputSet->Fire,    ETriggerEvent::Started,   this, &AKadeCharacter::OnFirePressed);
-	Input->BindAction(InputSet->Fire,    ETriggerEvent::Completed, this, &AKadeCharacter::OnFireReleased);
-	Input->BindAction(InputSet->Grenade, ETriggerEvent::Started,   this, &AKadeCharacter::OnGrenadePressed);
-	Input->BindAction(InputSet->Reload,  ETriggerEvent::Started,   this, &AKadeCharacter::OnReloadPressed);
-	Input->BindAction(InputSet->AimLock, ETriggerEvent::Started,   this, &AKadeCharacter::OnAimLockPressed);
-	Input->BindAction(InputSet->AimLock, ETriggerEvent::Completed, this, &AKadeCharacter::OnAimLockReleased);
+	Input->BindAction(MoveAction,    ETriggerEvent::Triggered, this, &AKadeCharacter::OnMove);
+	Input->BindAction(MoveAction,    ETriggerEvent::Completed, this, &AKadeCharacter::OnMove);
+	Input->BindAction(AimAction,     ETriggerEvent::Triggered, this, &AKadeCharacter::OnAimStick);
+	Input->BindAction(AimAction,     ETriggerEvent::Completed, this, &AKadeCharacter::OnAimStick);
+	Input->BindAction(JumpAction,    ETriggerEvent::Started,   this, &AKadeCharacter::OnJumpPressed);
+	Input->BindAction(JumpAction,    ETriggerEvent::Completed, this, &AKadeCharacter::OnJumpReleased);
+	Input->BindAction(CrouchAction,  ETriggerEvent::Started,   this, &AKadeCharacter::OnCrouchPressed);
+	Input->BindAction(CrouchAction,  ETriggerEvent::Completed, this, &AKadeCharacter::OnCrouchReleased);
+	Input->BindAction(FireAction,    ETriggerEvent::Started,   this, &AKadeCharacter::OnFirePressed);
+	Input->BindAction(FireAction,    ETriggerEvent::Completed, this, &AKadeCharacter::OnFireReleased);
+	Input->BindAction(GrenadeAction, ETriggerEvent::Started,   this, &AKadeCharacter::OnGrenadePressed);
+	Input->BindAction(ReloadAction,  ETriggerEvent::Started,   this, &AKadeCharacter::OnReloadPressed);
+	Input->BindAction(AimLockAction, ETriggerEvent::Started,   this, &AKadeCharacter::OnAimLockPressed);
+	Input->BindAction(AimLockAction, ETriggerEvent::Completed, this, &AKadeCharacter::OnAimLockReleased);
 }
 
 // =============================================================================
