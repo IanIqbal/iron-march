@@ -10,7 +10,8 @@ class UCameraComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 class UHealthComponent;
-class UIronMarchInput;
+class UInputAction;
+class UInputMappingContext;
 class AIronProjectile;
 class AIronGrenade;
 struct FInputActionValue;
@@ -89,6 +90,38 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	TSubclassOf<AIronGrenade> GrenadeClass;
 
+	// --- Input (Enhanced Input assets in /Game/IronMarch/Input) -----------
+	// Keys are bound inside IMC_IronMarch; open it to see or change the full control list.
+	// Each action here is wired to a handler in SetupPlayerInputComponent.
+
+	/** Maps every key and button to the actions below. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputMappingContext> InputMapping;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> MoveAction;    // 2D: X = left/right, Y = aim up/down
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> AimAction;     // 2D: right stick (the mouse is handled by the player controller)
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> JumpAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> CrouchAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> GrenadeAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> ReloadAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> AimLockAction;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -148,9 +181,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Visual")
 	TObjectPtr<UStaticMeshComponent> GunMesh;
-
-	UPROPERTY()
-	TObjectPtr<UIronMarchInput> InputSet;
 
 	// --- State -------------------------------------------------------------
 	FVector2D MoveInput = FVector2D::ZeroVector;
