@@ -50,11 +50,14 @@ void ASniperCharacter::Tick(float DeltaSeconds)
 		return;
 	}
 
-	// Stop the laser at the first wall, so it shows exactly what the shot will hit.
+	// Stop the laser at the first wall or character, so it shows exactly what the shot will hit.
 	const FVector Start = GetMuzzleLocation();
 	const FVector End = Start + GetAimDirection() * LaserLength;
+	FCollisionObjectQueryParams HitTypes(ECC_WorldStatic);
+	HitTypes.AddObjectTypesToQuery(ECC_Pawn);
+	FCollisionQueryParams Ignore(TEXT("SniperLaser"), false, this);
 	FHitResult Hit;
-	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic));
+	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, HitTypes, Ignore);
 	const float Length = bHit ? Hit.Distance : LaserLength;
 
 	// The laser cube is centred on its position, so move it half its length forward from the muzzle.

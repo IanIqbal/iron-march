@@ -135,8 +135,9 @@ void AIronMarchHUD::DrawWorkbenchMenu(const AWorkbench* Bench)
 	const float Width = 760.f;
 	const float RowHeight = 64.f;
 	const float Height = 110.f + Rows.Num() * RowHeight + 50.f;
-	const float Left = (Canvas->ClipX - Width) * 0.5f;
-	const float Top = Canvas->ClipY * 0.5f - Height * 0.5f;
+	// Top-right, so Kade and the bench stay visible while you shop.
+	const float Left = Canvas->ClipX - Width - 40.f;
+	const float Top = 40.f;
 
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.8f), Left, Top, Width, Height);
 	DrawText(TEXT("FIELD WORKBENCH"), HudYellow, Left + 30.f, Top + 20.f, Font, 1.6f);
