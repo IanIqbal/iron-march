@@ -7,8 +7,12 @@
 #include "StageExit.generated.h"
 
 class UBoxComponent;
+class UIronStoryData;
 
-/** Invisible box at the far right of a stage. Kade walks in: "STAGE CLEAR", a short pause, next level. */
+/**
+ * Invisible box at the far right of a stage. Kade walks in: "STAGE CLEAR", a short pause, then the
+ * story panels (if any) on the frontend level, then the next stage.
+ */
 UCLASS()
 class PLATFORMERSHOOTER_API AStageExit : public AActor
 {
@@ -17,9 +21,13 @@ class PLATFORMERSHOOTER_API AStageExit : public AActor
 public:
 	AStageExit();
 
-	/** The level to load. Leave empty for the last stage built so far ("to be continued"). */
+	/** The level to load. Empty + StoryAfter = the ending (panels, then the main menu). */
 	UPROPERTY(EditAnywhere, Category = "Stage Exit")
 	TSoftObjectPtr<UWorld> NextLevel;
+
+	/** Graphic-novel panels shown before NextLevel (e.g. DA_Story_AfterStage1). */
+	UPROPERTY(EditAnywhere, Category = "Stage Exit")
+	TObjectPtr<UIronStoryData> StoryAfter;
 
 	/** Shown when Kade reaches the exit. */
 	UPROPERTY(EditAnywhere, Category = "Stage Exit")
