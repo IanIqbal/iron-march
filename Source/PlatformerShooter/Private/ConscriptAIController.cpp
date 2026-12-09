@@ -16,7 +16,10 @@ AConscriptAIController::AConscriptAIController()
 void AConscriptAIController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
-	PreferredRange = FMath::FRandRange(550.f, 1000.f);
+	if (const AConscriptCharacter* Me = Cast<AConscriptCharacter>(InPawn))
+	{
+		PreferredRange = FMath::FRandRange(Me->PreferredRangeMin, Me->PreferredRangeMax);
+	}
 	EnterState(EState::Advance);
 }
 
@@ -32,7 +35,7 @@ void AConscriptAIController::EnterState(EState NewState)
 		break;
 
 	case EState::Warn:
-		StateTimer = WarnTime;
+		StateTimer = Me ? Me->WarnTime : 0.5f;
 		if (Me)
 		{
 			if (Me->bFiresLow) { Me->Crouch(); }
@@ -41,13 +44,13 @@ void AConscriptAIController::EnterState(EState NewState)
 		break;
 
 	case EState::Burst:
-		ShotsLeft = BurstCount;
+		ShotsLeft = Me ? Me->BurstCount : 1;
 		StateTimer = 0.f; // first shot right away
 		if (Me) { Me->SetTelegraph(false); }
 		break;
 
 	case EState::Cooldown:
-		StateTimer = FMath::FRandRange(CooldownMin, CooldownMax);
+		StateTimer = Me ? FMath::FRandRange(Me->CooldownMin, Me->CooldownMax) : 1.f;
 		if (Me) { Me->UnCrouch(); }
 		break;
 	}
@@ -78,20 +81,26 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 	StateTimer -= DeltaSeconds;
 
 	// While warning and firing, the aim is locked so the player can read and dodge it.
-	const bool bAimLocked = (State == EState::Warn || State == EState::Burst);
+	// Snipers keep tracking for the first part of the warning and lock only for the last AimLockTime seconds.
+	const bool bStillTracking = State == EState::Warn && Me->AimLockTime >= 0.f && StateTimer > Me->AimLockTime;
+	const bool bAimLocked = (State == EState::Warn || State == EState::Burst) && !bStillTracking;
 	if (!bAimLocked)
 	{
 		Me->FaceDirection(SideToPlayer);
 
-		// Aim at Kade's chest, snapped to 8 directions. Low shooters always fire straight ahead.
+		// Aim at Kade's chest. Low shooters always fire straight ahead.
 		const FVector ToChest = (Player->GetActorLocation() + FVector(0.f, 0.f, 30.f)) - Me->GetMuzzleLocation();
-		const FVector Aim = Me->bFiresLow ? FVector(SideToPlayer, 0.f, 0.f) : IronMarch::SnapToEightWay(ToChest);
+		FVector Aim = Me->bSnapAimToEightWay ? IronMarch::SnapToEightWay(ToChest) : ToChest.GetSafeNormal();
+		if (Me->bFiresLow)
+		{
+			Aim = FVector(SideToPlayer, 0.f, 0.f);
+		}
 		Me->SetAimDirection(Aim);
 	}
 
 	const bool bCanSeePlayer = LineOfSightTo(Player);
 	const bool bTooFar = DistanceX > PreferredRange || (bAdvanceUntilVisible && !bCanSeePlayer);
-	const bool bCanWalk = (State == EState::Advance || State == EState::Cooldown);
+	const bool bCanWalk = (State == EState::Advance || State == EState::Cooldown) && !Me->bHoldsPosition;
 	if (bCanWalk && bTooFar)
 	{
 		Me->AddMovementInput(FVector(SideToPlayer, 0.f, 0.f));
@@ -114,7 +123,7 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 	switch (State)
 	{
 	case EState::Advance:
-		if (DistanceX <= FireRange && bCanSeePlayer)
+		if (DistanceX <= Me->FireRange && bCanSeePlayer)
 		{
 			EnterState(EState::Warn);
 		}
@@ -132,7 +141,7 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 		{
 			Me->FireShot();
 			--ShotsLeft;
-			StateTimer = ShotInterval;
+			StateTimer = Me->ShotInterval;
 			if (ShotsLeft <= 0)
 			{
 				EnterState(EState::Cooldown);

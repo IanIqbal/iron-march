@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "IronMarchGameInstance.h"
 #include "KadeCharacter.generated.h"
 
 class UCameraComponent;
@@ -12,13 +13,16 @@ class UStaticMeshComponent;
 class UHealthComponent;
 class UInputAction;
 class UInputMappingContext;
-class AIronProjectile;
+class UIronWeaponComponent;
+class UIronWeaponData;
+class UIronWeaponMod;
 class AIronGrenade;
+class AWorkbench;
 struct FInputActionValue;
 
 /**
- * Kade: movement, 8-way shooting, grenades, health and the side-on camera.
- * Week 1 has one weapon (the Rifle); the workbench and other weapons come in Week 2.
+ * Kade: movement, 8-way aim, grenades, health, scrap and the side-on camera.
+ * Guns live in UIronWeaponComponent (primary + mods + heavy pickup); this class tells it when to fire.
  */
 UCLASS()
 class PLATFORMERSHOOTER_API AKadeCharacter : public ACharacter
@@ -34,13 +38,42 @@ public:
 
 	// --- Read by the HUD ---------------------------------------------------
 	UHealthComponent* GetHealth() const { return Health; }
-	int32 GetAmmoInMagazine() const { return AmmoInMagazine; }
-	int32 GetMagazineSize() const { return MagazineSize; }
+	UIronWeaponComponent* GetWeapon() const { return Weapon; }
 	int32 GetGrenades() const { return Grenades; }
-	bool IsReloading() const { return bReloading; }
+	int32 GetScrap() const { return Scrap; }
 	bool IsDead() const;
+	bool IsArenaLocked() const { return bArenaLocked; }
 	FVector GetAimDirection() const { return AimDirection; }
 	FVector GetMuzzleLocation() const;
+
+	// --- Scrap, guns and mods (pickups and the workbench call these) --------
+	void AddScrap(int32 Amount);
+	bool SpendScrap(int32 Amount); // false (and nothing spent) if Kade can't afford it
+	void RefillGrenades();
+	void GiveHeavyWeapon(UIronWeaponData* HeavyWeapon);
+	void UnlockPrimary(UIronWeaponData* Primary);
+	const TArray<TObjectPtr<UIronWeaponData>>& GetUnlockedPrimaries() const { return UnlockedPrimaries; }
+	bool OwnsMod(const UIronWeaponMod* Mod) const;
+	void AddOwnedMod(UIronWeaponMod* Mod);
+
+	/** Everything a checkpoint or stage exit needs to remember. */
+	FIronLoadout MakeLoadout() const;
+
+	// --- World interactions ------------------------------------------------
+	/** The bench Kade is standing at (shows the "press Interact" prompt). */
+	void SetNearbyWorkbench(AWorkbench* Bench);
+	AWorkbench* GetNearbyWorkbench() const;
+
+	/** While set, Kade's input drives the bench menu instead of Kade. */
+	void SetActiveWorkbench(AWorkbench* Bench);
+	AWorkbench* GetActiveWorkbench() const;
+
+	/** Lock zones: Kade can't leave MinX..MaxX until the wave is cleared. */
+	void SetArenaLimits(float MinX, float MaxX);
+	void ClearArenaLimits();
+
+	/** Interiors pull the camera closer. 0 = back to CameraDistance. */
+	void SetCameraDistanceOverride(float Distance) { CameraDistanceOverride = Distance; }
 
 	// --- Camera ------------------------------------------------------------
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Camera")
@@ -53,30 +86,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Camera")
 	float LookAheadSpeed = 3.f;
 
-	// --- Rifle (prototype numbers from the GDD; tune freely) --------------
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	float FireInterval = 0.11f; // seconds between shots while holding fire
+	// --- Weapons -----------------------------------------------------------
+	/** The gun Kade starts a new game with (DA_Rifle). After the first checkpoint the saved loadout is used instead. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Weapons")
+	TObjectPtr<UIronWeaponData> StartingPrimary;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	float BulletDamage = 20.f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	float BulletSpeed = 5000.f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	float SpreadDegrees = 2.f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	int32 MagazineSize = 30;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	float ReloadTime = 1.4f;
-
-	/** Which bullet class the rifle fires (set to BP_IronProjectile in BP_Kade). */
-	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Rifle")
-	TSubclassOf<AIronProjectile> ProjectileClass;
+	/** How fast the camera moves to a new distance (entering and leaving interiors). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Camera")
+	float CameraZoomSpeed = 3.f;
 
 	// --- Grenades ----------------------------------------------------------
+	/** Grenades at the start of a new game; workbenches refill up to this many. */
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	int32 StartingGrenades = 3;
 
@@ -122,6 +142,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
 	TObjectPtr<UInputAction> AimLockAction;
 
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Input")
+	TObjectPtr<UInputAction> InteractAction; // use the workbench
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -139,16 +162,16 @@ private:
 	void OnReloadPressed();
 	void OnAimLockPressed();
 	void OnAimLockReleased();
+	void OnInteractPressed();
 
 	// --- Gameplay ----------------------------------------------------------
 	void UpdateAim();
 	void UpdateMovement();
 	void UpdateCamera(float DeltaSeconds);
 	void UpdateBodyPose();
-	void UpdateFiring(float DeltaSeconds);
-	void FireOneShot();
-	void StartReload();
-	void FinishReload();
+	void UpdateWorkbenchMenu();
+	void ApplyArenaLimits();
+	void ApplyLoadout(const FIronLoadout& Loadout);
 
 	UFUNCTION()
 	void HandleDeath(AController* Killer);
@@ -182,6 +205,25 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Visual")
 	TObjectPtr<UStaticMeshComponent> GunMesh;
 
+	/** Visible mod parts on the gun (hidden when no mod is fitted). */
+	UPROPERTY(VisibleAnywhere, Category = "Visual")
+	TObjectPtr<UStaticMeshComponent> BarrelPartMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Visual")
+	TObjectPtr<UStaticMeshComponent> MagazinePartMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Weapons")
+	TObjectPtr<UIronWeaponComponent> Weapon;
+
+	// --- Progress (saved at checkpoints) -------------------------------------
+	UPROPERTY()
+	TArray<TObjectPtr<UIronWeaponData>> UnlockedPrimaries;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UIronWeaponMod>> OwnedMods;
+
+	int32 Scrap = 0;
+
 	// --- State -------------------------------------------------------------
 	FVector2D MoveInput = FVector2D::ZeroVector;
 	FVector2D AimStickInput = FVector2D::ZeroVector;
@@ -192,11 +234,16 @@ private:
 	bool bWantsToFire = false;
 	bool bCrouchHeld = false;
 	bool bAimLocked = false;
-	bool bReloading = false;
-	float FireCooldown = 0.f;
 	float GrenadeCooldown = 0.f;
-	int32 AmmoInMagazine = 0;
 	int32 Grenades = 0;
 	float DeathTime = 0.f;
-	FTimerHandle ReloadTimer;
+
+	TWeakObjectPtr<AWorkbench> NearbyWorkbench;
+	TWeakObjectPtr<AWorkbench> ActiveWorkbench;
+	FIntPoint LastMenuInput = FIntPoint::ZeroValue; // menu moves once per stick flick, not every frame
+
+	bool bArenaLocked = false;
+	float ArenaMinX = 0.f;
+	float ArenaMaxX = 0.f;
+	float CameraDistanceOverride = 0.f;
 };

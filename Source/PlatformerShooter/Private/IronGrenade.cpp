@@ -33,7 +33,7 @@ AIronGrenade::AIronGrenade()
 	Movement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("Movement"));
 	Movement->InitialSpeed = 0.f;                 // we set Velocity directly in Throw()
 	Movement->bInitialVelocityInLocalSpace = false;
-	Movement->ProjectileGravityScale = 1.6f;      // a bit heavier than real life, so the arc is short and readable
+	Movement->ProjectileGravityScale = GravityScale;
 	Movement->bShouldBounce = true;
 	Movement->Bounciness = 0.35f;
 	Movement->Friction = 0.5f;
@@ -70,6 +70,15 @@ void AIronGrenade::BeginPlay()
 
 	IronMarch::Paint(Visual, FLinearColor(0.15f, 0.25f, 0.1f));
 	Collision->OnComponentBeginOverlap.AddDynamic(this, &AIronGrenade::HandleOverlap);
+	GetWorldTimerManager().SetTimer(FuseTimer, this, &AIronGrenade::Explode, FuseTime, false);
+}
+
+void AIronGrenade::Configure(float InDamage, float InRadius, float InFuseTime, const FLinearColor& Color)
+{
+	Damage = InDamage;
+	Radius = InRadius;
+	FuseTime = InFuseTime;
+	IronMarch::Paint(Visual, Color);
 	GetWorldTimerManager().SetTimer(FuseTimer, this, &AIronGrenade::Explode, FuseTime, false);
 }
 
