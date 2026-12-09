@@ -37,6 +37,12 @@ void UHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage, const
 		return;
 	}
 
+	// Some things (explosive barrels) only react to the player.
+	if (bOnlyPlayerCanDamage && GetTeamOf(Attacker) != EIronTeam::Player)
+	{
+		return;
+	}
+
 	CurrentHealth = FMath::Max(CurrentHealth - Damage, 0.f);
 	OnHealthChanged.Broadcast(CurrentHealth, MaxHealth);
 
