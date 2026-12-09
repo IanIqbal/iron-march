@@ -16,17 +16,18 @@
 #include "IronGrenade.h"
 #include "IronMarchGameMode.h"
 #include "IronMarchPlayerController.h"
+#include "IronMarchHUD.h"
 #include "IronMarchTypes.h"
-#include "IronProjectile.h"
+#include "IronWeaponComponent.h"
+#include "IronWeaponData.h"
 #include "TimerManager.h"
+#include "Workbench.h"
 
 namespace
 {
 	const FLinearColor FatiguesBlue(0.08f, 0.22f, 0.38f); // stands out against the olive enemies
 	const FLinearColor Skin(0.75f, 0.52f, 0.38f);
 	const FLinearColor HeadbandRed(0.7f, 0.05f, 0.05f);
-	const FLinearColor GunGrey(0.1f, 0.1f, 0.1f);
-	const FLinearColor TracerYellow(1.f, 0.85f, 0.2f);
 
 	// Capsule sizes. Body part positions below are relative to the capsule centre.
 	constexpr float StandingHalfHeight = 96.f;
@@ -101,6 +102,14 @@ AKadeCharacter::AKadeCharacter()
 	AimPivot->SetupAttachment(Root);
 	AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 35.f));
 	GunMesh = IronMarch::CreateShape(this, TEXT("Gun"), EIronShape::Cube, AimPivot, FVector(35.f, 0.f, 0.f), FVector(0.7f, 0.1f, 0.12f));
+	BarrelPartMesh   = IronMarch::CreateShape(this, TEXT("BarrelPart"),   EIronShape::Cube, AimPivot, FVector(80.f, 0.f, 0.f), FVector(0.3f, 0.08f, 0.08f));
+	MagazinePartMesh = IronMarch::CreateShape(this, TEXT("MagazinePart"), EIronShape::Cube, AimPivot, FVector(35.f, 0.f, -15.f), FVector(0.12f, 0.06f, 0.25f));
+	BarrelPartMesh->SetVisibility(false);
+	MagazinePartMesh->SetVisibility(false);
+
+	// --- Guns (the weapon component reshapes the gun meshes to match the equipped weapon) ---
+	Weapon = CreateDefaultSubobject<UIronWeaponComponent>(TEXT("Weapon"));
+	Weapon->SetVisuals(GunMesh, BarrelPartMesh, MagazinePartMesh);
 }
 
 void AKadeCharacter::OnConstruction(const FTransform& Transform)
@@ -111,16 +120,58 @@ void AKadeCharacter::OnConstruction(const FTransform& Transform)
 	IronMarch::Paint(BodyMesh, FatiguesBlue);
 	IronMarch::Paint(HeadMesh, Skin);
 	IronMarch::Paint(HeadbandMesh, HeadbandRed);
-	IronMarch::Paint(GunMesh, GunGrey);
 }
 
 void AKadeCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	AmmoInMagazine = MagazineSize;
-	Grenades = StartingGrenades;
 	Health->OnDeath.AddDynamic(this, &AKadeCharacter::HandleDeath);
+
+	// Continue the run (after a death or a stage change), or start fresh.
+	const UIronMarchGameInstance* GameInstance = GetGameInstance<UIronMarchGameInstance>();
+	if (GameInstance && GameInstance->GetLoadout().bValid)
+	{
+		ApplyLoadout(GameInstance->GetLoadout());
+	}
+	else
+	{
+		FIronLoadout Fresh;
+		Fresh.Grenades = StartingGrenades;
+		Fresh.EquippedPrimary = StartingPrimary;
+		if (StartingPrimary)
+		{
+			Fresh.UnlockedPrimaries.Add(StartingPrimary);
+		}
+		ApplyLoadout(Fresh);
+	}
+	if (!StartingPrimary && !Weapon->GetPrimary())
+	{
+		UE_LOG(LogTemp, Error, TEXT("%s has no StartingPrimary. Assign DA_Rifle in BP_Kade's class defaults."), *GetName());
+	}
+}
+
+void AKadeCharacter::ApplyLoadout(const FIronLoadout& Loadout)
+{
+	Scrap = Loadout.Scrap;
+	Grenades = Loadout.Grenades;
+	UnlockedPrimaries = Loadout.UnlockedPrimaries;
+	OwnedMods = Loadout.OwnedMods;
+	Weapon->SetAllFittedMods(Loadout.FittedMods);
+	Weapon->EquipPrimary(Loadout.EquippedPrimary ? Loadout.EquippedPrimary.Get() : StartingPrimary.Get());
+}
+
+FIronLoadout AKadeCharacter::MakeLoadout() const
+{
+	FIronLoadout Loadout;
+	Loadout.bValid = true;
+	Loadout.Scrap = Scrap;
+	Loadout.Grenades = Grenades;
+	Loadout.EquippedPrimary = Weapon->GetPrimary();
+	Loadout.UnlockedPrimaries = UnlockedPrimaries;
+	Loadout.OwnedMods = OwnedMods;
+	Loadout.FittedMods = Weapon->GetAllFittedMods();
+	return Loadout;
 }
 
 void AKadeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -166,22 +217,57 @@ void AKadeCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompo
 	Input->BindAction(ReloadAction,  ETriggerEvent::Started,   this, &AKadeCharacter::OnReloadPressed);
 	Input->BindAction(AimLockAction, ETriggerEvent::Started,   this, &AKadeCharacter::OnAimLockPressed);
 	Input->BindAction(AimLockAction, ETriggerEvent::Completed, this, &AKadeCharacter::OnAimLockReleased);
+	if (InteractAction)
+	{
+		Input->BindAction(InteractAction, ETriggerEvent::Started, this, &AKadeCharacter::OnInteractPressed);
+	}
 }
 
 // =============================================================================
 // Input handlers - they only record what the player wants; Tick acts on it.
+// While the workbench menu is open, buttons go to the menu instead (see UpdateWorkbenchMenu).
 // =============================================================================
 
 void AKadeCharacter::OnMove(const FInputActionValue& Value)     { MoveInput = Value.Get<FVector2D>(); }
 void AKadeCharacter::OnAimStick(const FInputActionValue& Value) { AimStickInput = Value.Get<FVector2D>(); }
-void AKadeCharacter::OnFirePressed()     { bWantsToFire = true; }
 void AKadeCharacter::OnFireReleased()    { bWantsToFire = false; }
 void AKadeCharacter::OnAimLockPressed()  { bAimLocked = true; }
 void AKadeCharacter::OnAimLockReleased() { bAimLocked = false; }
-void AKadeCharacter::OnReloadPressed()   { StartReload(); }
+void AKadeCharacter::OnReloadPressed()   { Weapon->StartReload(); }
+
+void AKadeCharacter::OnFirePressed()
+{
+	if (AWorkbench* Bench = ActiveWorkbench.Get())
+	{
+		Bench->Confirm();
+		return;
+	}
+	bWantsToFire = true;
+}
+
+void AKadeCharacter::OnInteractPressed()
+{
+	if (IsDead())
+	{
+		return;
+	}
+	if (AWorkbench* Bench = ActiveWorkbench.Get())
+	{
+		Bench->CloseMenu();
+	}
+	else if (AWorkbench* Nearby = NearbyWorkbench.Get())
+	{
+		Nearby->OpenMenu(this);
+	}
+}
 
 void AKadeCharacter::OnJumpPressed()
 {
+	if (AWorkbench* Bench = ActiveWorkbench.Get())
+	{
+		Bench->Confirm();
+		return;
+	}
 	if (bIsCrouched)
 	{
 		UnCrouch(); // jumping from a crouch stands you up first
@@ -196,6 +282,11 @@ void AKadeCharacter::OnJumpReleased()
 
 void AKadeCharacter::OnCrouchPressed()
 {
+	if (AWorkbench* Bench = ActiveWorkbench.Get())
+	{
+		Bench->CloseMenu(); // crouch = "back" in the menu
+		return;
+	}
 	bCrouchHeld = true;
 	if (GetCharacterMovement()->IsMovingOnGround())
 	{
@@ -211,7 +302,7 @@ void AKadeCharacter::OnCrouchReleased()
 
 void AKadeCharacter::OnGrenadePressed()
 {
-	if (IsDead() || Grenades <= 0 || GrenadeCooldown > 0.f)
+	if (IsDead() || ActiveWorkbench.IsValid() || Grenades <= 0 || GrenadeCooldown > 0.f)
 	{
 		return;
 	}
@@ -247,6 +338,15 @@ void AKadeCharacter::Tick(float DeltaSeconds)
 		return;
 	}
 
+	UpdateCamera(DeltaSeconds);
+
+	// At the workbench: stand still, the stick drives the menu.
+	if (ActiveWorkbench.IsValid())
+	{
+		UpdateWorkbenchMenu();
+		return;
+	}
+
 	// If crouch is held while in the air, crouch as soon as we land.
 	if (bCrouchHeld && !bIsCrouched && GetCharacterMovement()->IsMovingOnGround())
 	{
@@ -255,9 +355,9 @@ void AKadeCharacter::Tick(float DeltaSeconds)
 
 	UpdateAim();
 	UpdateMovement();
+	ApplyArenaLimits();
 	UpdateBodyPose();
-	UpdateCamera(DeltaSeconds);
-	UpdateFiring(DeltaSeconds);
+	Weapon->UpdateFiring(DeltaSeconds, bWantsToFire, GetMuzzleLocation(), AimDirection);
 	GrenadeCooldown = FMath::Max(GrenadeCooldown - DeltaSeconds, 0.f);
 }
 
@@ -350,63 +450,140 @@ void AKadeCharacter::UpdateCamera(float DeltaSeconds)
 	// Slide the camera ahead of Kade in the direction he faces.
 	CurrentLookAhead = FMath::FInterpTo(CurrentLookAhead, Facing * LookAheadDistance, DeltaSeconds, LookAheadSpeed);
 	CameraBoom->TargetOffset = FVector(CurrentLookAhead, 0.f, 120.f);
+
+	// Ease in and out of interiors.
+	const float TargetDistance = CameraDistanceOverride > 0.f ? CameraDistanceOverride : CameraDistance;
+	CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, TargetDistance, DeltaSeconds, CameraZoomSpeed);
 }
 
 // =============================================================================
-// Rifle
+// Workbench menu
 // =============================================================================
 
-void AKadeCharacter::UpdateFiring(float DeltaSeconds)
+void AKadeCharacter::SetNearbyWorkbench(AWorkbench* Bench) { NearbyWorkbench = Bench; }
+AWorkbench* AKadeCharacter::GetNearbyWorkbench() const    { return NearbyWorkbench.Get(); }
+AWorkbench* AKadeCharacter::GetActiveWorkbench() const    { return ActiveWorkbench.Get(); }
+
+void AKadeCharacter::SetActiveWorkbench(AWorkbench* Bench)
 {
-	FireCooldown = FMath::Max(FireCooldown - DeltaSeconds, 0.f);
-	if (!bWantsToFire || bReloading || FireCooldown > 0.f)
+	ActiveWorkbench = Bench;
+	bWantsToFire = false;
+	LastMenuInput = FIntPoint(1, 1); // ignore whatever the stick was doing when the menu opened
+	if (Bench && bIsCrouched)
 	{
-		return;
-	}
-	if (AmmoInMagazine <= 0)
-	{
-		StartReload();
-		return;
-	}
-	FireOneShot();
-	FireCooldown = FireInterval;
-}
-
-void AKadeCharacter::FireOneShot()
-{
-	// A little random spread so automatic fire looks alive; still clearly along the 8-way aim.
-	const FVector Direction = IronMarch::RotateInPlane(AimDirection, FMath::FRandRange(-SpreadDegrees, SpreadDegrees));
-	const FVector Muzzle = GetMuzzleLocation();
-
-	AIronProjectile::Fire(this, Muzzle, Direction, BulletDamage, BulletSpeed, 1.f, TracerYellow, ProjectileClass);
-	AIronExplosion::SpawnEffect(GetWorld(), Muzzle, 18.f, TracerYellow, 0.05f); // muzzle flash
-
-	--AmmoInMagazine;
-	if (AmmoInMagazine <= 0)
-	{
-		StartReload(); // auto-reload when empty
+		UnCrouch();
 	}
 }
 
-void AKadeCharacter::StartReload()
+void AKadeCharacter::UpdateWorkbenchMenu()
 {
-	if (bReloading || AmmoInMagazine >= MagazineSize || IsDead())
+	// Turn the analogue stick / WASD into single steps: one step per push, not one per frame.
+	const FIntPoint Input(
+		FMath::Abs(MoveInput.X) > 0.5f ? static_cast<int32>(FMath::Sign(MoveInput.X)) : 0,
+		FMath::Abs(MoveInput.Y) > 0.5f ? static_cast<int32>(FMath::Sign(MoveInput.Y)) : 0);
+
+	AWorkbench* Bench = ActiveWorkbench.Get();
+	if (Input.Y != 0 && Input.Y != LastMenuInput.Y)
+	{
+		Bench->MoveSelection(-Input.Y); // stick up = previous row
+	}
+	if (Input.X != 0 && Input.X != LastMenuInput.X)
+	{
+		Bench->Browse(Input.X);
+	}
+	LastMenuInput = Input;
+}
+
+// =============================================================================
+// Scrap, grenades, guns
+// =============================================================================
+
+void AKadeCharacter::AddScrap(int32 Amount)
+{
+	Scrap += FMath::Max(Amount, 0);
+}
+
+bool AKadeCharacter::SpendScrap(int32 Amount)
+{
+	if (Amount > Scrap)
+	{
+		return false;
+	}
+	Scrap -= Amount;
+	return true;
+}
+
+void AKadeCharacter::RefillGrenades()
+{
+	Grenades = FMath::Max(Grenades, StartingGrenades);
+}
+
+void AKadeCharacter::GiveHeavyWeapon(UIronWeaponData* HeavyWeapon)
+{
+	Weapon->GiveHeavy(HeavyWeapon);
+	if (HeavyWeapon)
+	{
+		AIronMarchHUD::ShowToast(this, HeavyWeapon->DisplayName.ToString().ToUpper() + TEXT("!"), 1.5f);
+	}
+}
+
+void AKadeCharacter::UnlockPrimary(UIronWeaponData* Primary)
+{
+	if (Primary)
+	{
+		UnlockedPrimaries.AddUnique(Primary);
+	}
+}
+
+bool AKadeCharacter::OwnsMod(const UIronWeaponMod* Mod) const
+{
+	return Mod && OwnedMods.Contains(Mod);
+}
+
+void AKadeCharacter::AddOwnedMod(UIronWeaponMod* Mod)
+{
+	if (Mod)
+	{
+		OwnedMods.AddUnique(Mod);
+	}
+}
+
+// =============================================================================
+// Lock zones
+// =============================================================================
+
+void AKadeCharacter::SetArenaLimits(float MinX, float MaxX)
+{
+	bArenaLocked = true;
+	ArenaMinX = MinX;
+	ArenaMaxX = MaxX;
+}
+
+void AKadeCharacter::ClearArenaLimits()
+{
+	bArenaLocked = false;
+}
+
+void AKadeCharacter::ApplyArenaLimits()
+{
+	if (!bArenaLocked)
 	{
 		return;
 	}
-	bReloading = true;
-	GetWorldTimerManager().SetTimer(ReloadTimer, this, &AKadeCharacter::FinishReload, ReloadTime, false);
-}
-
-void AKadeCharacter::FinishReload()
-{
-	bReloading = false;
-	AmmoInMagazine = MagazineSize; // infinite reserve ammo: the magazine just refills
+	// An invisible wall on both sides: push Kade back inside and kill his sideways speed.
+	FVector Location = GetActorLocation();
+	const float Clamped = FMath::Clamp(Location.X, ArenaMinX, ArenaMaxX);
+	if (Clamped != Location.X)
+	{
+		Location.X = Clamped;
+		SetActorLocation(Location);
+		GetCharacterMovement()->Velocity.X = 0.f;
+	}
 }
 
 FVector AKadeCharacter::GetMuzzleLocation() const
 {
-	return AimPivot->GetComponentLocation() + AimDirection * 75.f;
+	return AimPivot->GetComponentLocation() + AimDirection * Weapon->GetMuzzleLength();
 }
 
 TArray<UStaticMeshComponent*> AKadeCharacter::DeathAttachedParts() const
@@ -426,8 +603,14 @@ bool AKadeCharacter::IsDead() const
 void AKadeCharacter::HandleDeath(AController* Killer)
 {
 	bWantsToFire = false;
-	GetWorldTimerManager().ClearTimer(ReloadTimer);
+	if (AWorkbench* Bench = ActiveWorkbench.Get())
+	{
+		Bench->CloseMenu();
+	}
+	Weapon->StopEverything();
 	GunMesh->SetVisibility(false);
+	BarrelPartMesh->SetVisibility(false);
+	MagazinePartMesh->SetVisibility(false);
 
 	// Let the head topple together with the body (absolute scale keeps it round).
 	for (UStaticMeshComponent* Part : DeathAttachedParts())

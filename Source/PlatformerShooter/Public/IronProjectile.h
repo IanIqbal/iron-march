@@ -32,6 +32,9 @@ public:
 		float Damage, float Speed, float Size, const FLinearColor& Color,
 		TSubclassOf<AIronProjectile> BulletClass = nullptr);
 
+	/** Turns this bullet into a rocket: it explodes wherever it hits (used by the launcher). */
+	void MakeExplosive(float InExplosionDamage, float InExplosionRadius, TSubclassOf<AIronExplosion> InExplosionClass);
+
 	/** The small flash spawned where the bullet hits something. */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	TSubclassOf<AIronExplosion> ImpactEffectClass;
@@ -56,7 +59,13 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<UProjectileMovementComponent> Movement;
 
+	/** Explodes if this is a rocket, then removes the bullet. */
+	void Impact(const FVector& Location, float FlashSize, const FLinearColor& FlashColor);
+
 	EIronTeam Team = EIronTeam::Neutral;
 	float Damage = 10.f;
+	float ExplosionDamage = 0.f;
+	float ExplosionRadius = 0.f; // 0 = an ordinary bullet
+	TSubclassOf<AIronExplosion> ExplosionClass;
 	FLinearColor Color = FLinearColor::Yellow;
 };

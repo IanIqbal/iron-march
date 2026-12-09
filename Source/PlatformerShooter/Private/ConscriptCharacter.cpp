@@ -9,11 +9,11 @@
 #include "HealthComponent.h"
 #include "IronMarchTypes.h"
 #include "IronProjectile.h"
+#include "ScrapPickup.h"
+#include "Engine/World.h"
 
 namespace
 {
-	const FLinearColor OliveUniform(0.28f, 0.32f, 0.12f);
-	const FLinearColor RedBeret(0.55f, 0.06f, 0.04f);
 	const FLinearColor EnemyGunGrey(0.08f, 0.08f, 0.08f);
 	const FLinearColor WarningRed(1.f, 0.f, 0.f);
 }
@@ -55,14 +55,21 @@ AConscriptCharacter::AConscriptCharacter()
 	AimPivot->SetupAttachment(Root);
 	AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 35.f));
 	GunMesh = IronMarch::CreateShape(this, TEXT("Gun"), EIronShape::Cube, AimPivot, FVector(35.f, 0.f, 0.f), FVector(0.7f, 0.1f, 0.12f));
+
+	ScrapClass = AScrapPickup::StaticClass();
 }
 
 void AConscriptCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	IronMarch::Paint(BodyMesh, OliveUniform);
-	IronMarch::Paint(HeadMesh, RedBeret);
+	IronMarch::Paint(BodyMesh, UniformColor);
+	IronMarch::Paint(HeadMesh, BeretColor);
 	IronMarch::Paint(GunMesh, EnemyGunGrey);
+
+	// The gun grows forward from the shoulder, so its centre is half its length out.
+	GunMesh->SetRelativeScale3D(GunScale);
+	GunMesh->SetRelativeLocation(FVector(GunScale.X * 50.f, 0.f, 0.f));
+	MuzzleLength = GunScale.X * 100.f + 5.f;
 }
 
 void AConscriptCharacter::BeginPlay()
@@ -87,6 +94,8 @@ void AConscriptCharacter::Tick(float DeltaSeconds)
 		BodyMesh->SetRelativeRotation(FRotator(-Fall, 0.f, 0.f));
 		return;
 	}
+
+	TelegraphTime = bTelegraphOn ? TelegraphTime + DeltaSeconds : 0.f;
 
 	// Kneeling: shorter body, gun held low. Values are relative to the capsule centre,
 	// which the engine lowers automatically when crouching.
@@ -119,6 +128,7 @@ void AConscriptCharacter::FaceDirection(float Sign)
 
 void AConscriptCharacter::SetTelegraph(bool bOn)
 {
+	bTelegraphOn = bOn;
 	IronMarch::Paint(GunMesh, bOn ? WarningRed : EnemyGunGrey);
 }
 
@@ -128,7 +138,7 @@ void AConscriptCharacter::FireShot()
 	{
 		return;
 	}
-	AIronProjectile::Fire(this, GetMuzzleLocation(), AimDirection, BulletDamage, BulletSpeed, 1.6f, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
+	AIronProjectile::Fire(this, GetMuzzleLocation(), AimDirection, BulletDamage, BulletSpeed, BulletSize, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
 }
 
 FVector AConscriptCharacter::GetMuzzleLocation() const
@@ -165,4 +175,29 @@ void AConscriptCharacter::HandleDeath(AController* Killer)
 
 	DetachFromControllerPendingDestroy(); // the AI stops thinking
 	SetLifeSpan(1.5f);
+	DropScrap();
+}
+
+void AConscriptCharacter::DropScrap()
+{
+	if (!ScrapClass || ScrapValue <= 0)
+	{
+		return;
+	}
+
+	// Put the scrap on the floor under the body (enemies can die mid-jump or on a ledge).
+	const FVector Start = GetActorLocation();
+	FVector DropLocation = Start - FVector(0.f, 0.f, 60.f);
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByObjectType(Hit, Start, Start - FVector(0.f, 0.f, 2000.f), FCollisionObjectQueryParams(ECC_WorldStatic)))
+	{
+		DropLocation = Hit.ImpactPoint + FVector(0.f, 0.f, 35.f);
+	}
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AScrapPickup* Scrap = GetWorld()->SpawnActor<AScrapPickup>(ScrapClass, DropLocation, FRotator::ZeroRotator, Params))
+	{
+		Scrap->Value = ScrapValue;
+	}
 }

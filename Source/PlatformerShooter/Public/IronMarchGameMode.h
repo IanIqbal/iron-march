@@ -14,8 +14,11 @@ class PLATFORMERSHOOTER_API AIronMarchGameMode : public AGameModeBase
 public:
 	AIronMarchGameMode();
 
-	/** Called by Kade when he dies. Restarts the stage after a short pause. */
+	/** Called by Kade when he dies. Reloads the stage after a short pause; Kade comes back at the last checkpoint. */
 	void OnPlayerDied();
+
+	/** Spawns Kade at the saved checkpoint instead of the PlayerStart, if one was reached in this level. */
+	virtual APawn* SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot) override;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March")
 	float RestartDelay = 2.5f;

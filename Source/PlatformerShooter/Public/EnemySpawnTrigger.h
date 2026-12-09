@@ -12,6 +12,9 @@ class AConscriptCharacter;
 /**
  * Place it in the level, move the diamond-shaped spawn point widgets (usually just off-screen),
  * and set how many enemies come. Fires once.
+ *
+ * Lock zone (GDD: "the camera holds until a wave is cleared"): with bLockArena on, Kade can't leave
+ * the arena (LockLeft..LockRight around this trigger) until every enemy of this wave is dead.
  */
 UCLASS()
 class PLATFORMERSHOOTER_API AEnemySpawnTrigger : public AActor
@@ -24,6 +27,11 @@ public:
 	/** Which enemy to spawn (set to BP_Conscript in BP_EnemySpawnTrigger; override per trigger for other enemy types). */
 	UPROPERTY(EditAnywhere, Category = "Wave")
 	TSubclassOf<AConscriptCharacter> ConscriptClass;
+
+	/** Mixed waves: enemy N uses EnemySequence[N % length] (e.g. Conscript, Conscript, Grenadier).
+	 *  Empty = every enemy is ConscriptClass. */
+	UPROPERTY(EditAnywhere, Category = "Wave")
+	TArray<TSubclassOf<AConscriptCharacter>> EnemySequence;
 
 	UPROPERTY(EditAnywhere, Category = "Wave", meta = (ClampMin = "1"))
 	int32 EnemyCount = 4;
@@ -40,6 +48,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Wave", meta = (MakeEditWidget = true))
 	TArray<FVector> SpawnPoints;
 
+	// --- Lock zone ------------------------------------------------------------
+	UPROPERTY(EditAnywhere, Category = "Lock Zone")
+	bool bLockArena = false;
+
+	/** Arena edges, as X distances from this trigger (left is negative). */
+	UPROPERTY(EditAnywhere, Category = "Lock Zone", meta = (EditCondition = "bLockArena"))
+	float LockLeft = -900.f;
+
+	UPROPERTY(EditAnywhere, Category = "Lock Zone", meta = (EditCondition = "bLockArena"))
+	float LockRight = 900.f;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -50,10 +69,18 @@ private:
 
 	void SpawnNext();
 
+	/** Counts down the wave; unlocks the arena when the last enemy is gone. */
+	UFUNCTION()
+	void HandleEnemyDeath(AController* Killer);
+
+	void TryUnlock();
+
 	UPROPERTY(VisibleAnywhere, Category = "Wave")
 	TObjectPtr<UBoxComponent> Trigger;
 
 	bool bTriggered = false;
 	int32 SpawnedCount = 0;
+	int32 AliveCount = 0;
+	bool bLocked = false;
 	FTimerHandle SpawnTimer;
 };

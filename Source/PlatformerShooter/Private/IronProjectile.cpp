@@ -106,13 +106,32 @@ void AIronProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AA
 	}
 
 	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
-	AIronExplosion::SpawnEffect(GetWorld(), GetActorLocation(), 25.f, Color, 0.1f, ImpactEffectClass);
-	Destroy();
+	Impact(GetActorLocation(), 25.f, Color);
 }
 
 void AIronProjectile::HandleStop(const FHitResult& ImpactResult)
 {
 	// Hit a wall or the floor.
-	AIronExplosion::SpawnEffect(GetWorld(), ImpactResult.ImpactPoint, 15.f, FLinearColor(0.6f, 0.6f, 0.6f), 0.1f, ImpactEffectClass);
+	Impact(ImpactResult.ImpactPoint, 15.f, FLinearColor(0.6f, 0.6f, 0.6f));
+}
+
+void AIronProjectile::MakeExplosive(float InExplosionDamage, float InExplosionRadius, TSubclassOf<AIronExplosion> InExplosionClass)
+{
+	ExplosionDamage = InExplosionDamage;
+	ExplosionRadius = InExplosionRadius;
+	ExplosionClass = InExplosionClass;
+}
+
+void AIronProjectile::Impact(const FVector& Location, float FlashSize, const FLinearColor& FlashColor)
+{
+	if (ExplosionRadius > 0.f)
+	{
+		// Rocket: radial damage. The shooter's own team is protected by the friendly-fire rule in UHealthComponent.
+		AIronExplosion::Explode(GetWorld(), Location, ExplosionDamage, ExplosionRadius, this, GetInstigatorController(), ExplosionClass);
+	}
+	else
+	{
+		AIronExplosion::SpawnEffect(GetWorld(), Location, FlashSize, FlashColor, 0.1f, ImpactEffectClass);
+	}
 	Destroy();
 }
