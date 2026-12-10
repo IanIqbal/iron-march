@@ -13,6 +13,7 @@ class ATankWeakPoint;
 class AIronProjectile;
 class AIronExplosion;
 class AConscriptCharacter;
+class UNiagaraSystem;
 
 /**
  * GDD: "2 phases (cannon shells, then machine-gun sweeps plus Conscript reinforcements).
@@ -128,6 +129,17 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Boss|Classes")
 	TSubclassOf<AIronExplosion> ExplosionClass;
+
+	/** Niagara blast at the cannon mouth. Null = the greybox flash ball. */
+	UPROPERTY(EditDefaultsOnly, Category = "Boss|Effects")
+	TObjectPtr<UNiagaraSystem> CannonMuzzleFlash;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Boss|Effects")
+	float CannonMuzzleFlashScale = 2.5f;
+
+	/** Niagara flash for the machine gun and Wren's pistol. Null = no flash. */
+	UPROPERTY(EditDefaultsOnly, Category = "Boss|Effects")
+	TObjectPtr<UNiagaraSystem> GunMuzzleFlash;
 
 protected:
 	virtual void BeginPlay() override;

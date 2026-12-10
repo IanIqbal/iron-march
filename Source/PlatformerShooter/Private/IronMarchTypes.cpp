@@ -6,6 +6,8 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 FVector IronMarch::SnapToEightWay(const FVector& Direction)
@@ -90,4 +92,19 @@ void IronMarch::Paint(UStaticMeshComponent* Mesh, const FLinearColor& Color)
 	{
 		Material->SetVectorParameterValue(TEXT("Color"), Color);
 	}
+}
+
+bool IronMarch::SpawnMuzzleFlash(const UObject* WorldContext, UNiagaraSystem* System,
+	const FVector& Location, const FVector& Direction, float Scale)
+{
+	if (!System || !WorldContext)
+	{
+		return false;
+	}
+
+	// The NW_MuzzleFX flashes shoot along their local +X, so pointing X down the aim lines them up with the barrel.
+	// Pooled, because the minigun fires many of these a second.
+	UNiagaraFunctionLibrary::SpawnSystemAtLocation(WorldContext, System, Location, Direction.Rotation(), FVector(Scale),
+		true, true, ENCPoolMethod::AutoRelease);
+	return true;
 }

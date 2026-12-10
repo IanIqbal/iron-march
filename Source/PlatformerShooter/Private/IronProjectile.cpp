@@ -11,6 +11,8 @@
 #include "HealthComponent.h"
 #include "IronExplosion.h"
 #include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 
 AIronProjectile::AIronProjectile()
 {
@@ -69,7 +71,8 @@ AIronProjectile* AIronProjectile::Fire(APawn* Shooter, const FVector& Location, 
 	Bullet->Color = Color;
 	Bullet->Movement->InitialSpeed = Speed;
 	Bullet->Movement->MaxSpeed = Speed;
-	Bullet->Visual->SetRelativeScale3D(FVector(0.5f, 0.15f, 0.15f) * Size);
+	// Each projectile Blueprint sets its own shape and base scale on Visual (tracer, pellet, rocket...); Size scales it.
+	Bullet->Visual->SetRelativeScale3D(Bullet->Visual->GetRelativeScale3D() * Size);
 
 	UGameplayStatics::FinishSpawningActor(Bullet, SpawnTransform);
 	return Bullet;
@@ -79,7 +82,16 @@ void AIronProjectile::BeginPlay()
 {
 	Super::BeginPlay();
 
-	IronMarch::Paint(Visual, Color);
+	// Glowing tracer materials (M_IronTracer) are tinted in place; anything else falls back to the flat greybox colour.
+	UMaterialInterface* Material = Visual->GetMaterial(0);
+	if (Material && Material->GetBaseMaterial() && Material->GetBaseMaterial()->GetName() == TEXT("M_IronTracer"))
+	{
+		Visual->CreateDynamicMaterialInstance(0)->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	else
+	{
+		IronMarch::Paint(Visual, Color);
+	}
 	Collision->OnComponentBeginOverlap.AddDynamic(this, &AIronProjectile::HandleOverlap);
 	Movement->OnProjectileStop.AddDynamic(this, &AIronProjectile::HandleStop);
 }

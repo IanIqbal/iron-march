@@ -9,6 +9,7 @@
 class AIronProjectile;
 class AIronExplosion;
 class UStaticMesh;
+class UNiagaraSystem;
 
 /** The two mod slots every primary has (GDD: "Barrel (damage and spread) and Magazine (capacity and reload)"). */
 UENUM(BlueprintType)
@@ -161,6 +162,14 @@ public:
 	/** Grip-to-muzzle distance of GunModel in cm (where bullets appear and barrel mods attach). */
 	UPROPERTY(EditAnywhere, Category = "Weapon|Visual", meta = (EditCondition = "GunModel != nullptr"))
 	float GunModelLength = 52.f;
+
+	/** Niagara muzzle flash played on every shot (e.g. one from NW_MuzzleFX). Null = the old greybox flash ball. */
+	UPROPERTY(EditAnywhere, Category = "Weapon|Visual")
+	TObjectPtr<UNiagaraSystem> MuzzleFlash;
+
+	/** Size of MuzzleFlash (1 = as authored). */
+	UPROPERTY(EditAnywhere, Category = "Weapon|Visual", meta = (EditCondition = "MuzzleFlash != nullptr"))
+	float MuzzleFlashScale = 1.f;
 
 	/** Which bullet class to spawn (BP_IronProjectile). Null = the C++ class. */
 	UPROPERTY(EditAnywhere, Category = "Weapon|Visual")

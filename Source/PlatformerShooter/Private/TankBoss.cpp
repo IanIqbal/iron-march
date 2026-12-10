@@ -258,7 +258,10 @@ void ATankBoss::FireCannon()
 		Shell->MakeExplosive(ShellDamage, ShellRadius, ExplosionClass);
 		Shell->SetLifeSpan(4.f);
 	}
-	AIronExplosion::SpawnEffect(GetWorld(), Muzzle, 90.f, ShellOrange, 0.12f); // muzzle blast
+	if (!IronMarch::SpawnMuzzleFlash(this, CannonMuzzleFlash, Muzzle, CannonAim, CannonMuzzleFlashScale))
+	{
+		AIronExplosion::SpawnEffect(GetWorld(), Muzzle, 90.f, ShellOrange, 0.12f); // muzzle blast
+	}
 }
 
 void ATankBoss::HandleTreadsDestroyed(AController* Killer)
@@ -389,6 +392,7 @@ void ATankBoss::FireSweepBullet()
 	// A flat stream at one height, straight down the arena.
 	const FVector Muzzle = MachineGun->GetComponentLocation() + FVector(-40.f, 0.f, 0.f);
 	AIronProjectile::Fire(this, Muzzle, FVector(-1.f, 0.f, 0.f), SweepBulletDamage, 2100.f, 1.4f, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
+	IronMarch::SpawnMuzzleFlash(this, GunMuzzleFlash, Muzzle, FVector(-1.f, 0.f, 0.f));
 }
 
 void ATankBoss::FireWrenPistol()
@@ -401,6 +405,7 @@ void ATankBoss::FireWrenPistol()
 	const FVector Start = WrenHead->GetComponentLocation() + FVector(-30.f, 0.f, -10.f);
 	const FVector Direction = (Kade->GetActorLocation() + FVector(0.f, 0.f, 30.f) - Start).GetSafeNormal();
 	AIronProjectile::Fire(this, Start, Direction, 8.f, 1500.f, 1.3f, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
+	IronMarch::SpawnMuzzleFlash(this, GunMuzzleFlash, Start, Direction, 0.7f);
 }
 
 void ATankBoss::SpawnReinforcement()
@@ -470,7 +475,7 @@ void ATankBoss::TickDestroyed(float DeltaSeconds)
 	{
 		NextWreckBlast = DestroyedTime + 0.25f;
 		const FVector Local(FMath::FRandRange(HullFrontX, HullBackX), 0.f, FMath::FRandRange(60.f, 320.f));
-		AIronExplosion::SpawnEffect(GetWorld(), GetActorTransform().TransformPosition(Local), FMath::FRandRange(150.f, 280.f), ShellOrange, 0.35f, ExplosionClass);
+		AIronExplosion::SpawnFireball(GetWorld(), GetActorTransform().TransformPosition(Local), FMath::FRandRange(150.f, 280.f), ExplosionClass);
 	}
 
 	// ...then the burnt-out wreck sinks into the dock and stops blocking the way to the ship.

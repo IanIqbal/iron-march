@@ -16,6 +16,7 @@ public class PlatformerShooter : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore",
 			"EnhancedInput", // keyboard / mouse / controller input
 			"AIModule",      // AAIController for the Conscript enemy
+			"Niagara",       // muzzle flash and explosion effects
 			"AnimationCore"  // two-bone IK for Kade's crouch
 		});
 	}

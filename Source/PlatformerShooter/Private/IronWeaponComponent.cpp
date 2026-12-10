@@ -196,8 +196,11 @@ void UIronWeaponComponent::FireOneShot(const FVector& MuzzleLocation, const FVec
 		}
 	}
 
-	// Muzzle flash, bigger for bigger guns.
-	AIronExplosion::SpawnEffect(GetWorld(), MuzzleLocation, 18.f * Weapon->BulletSize, Weapon->TracerColor, 0.05f);
+	// Muzzle flash: the gun's Niagara effect, or a greybox flash ball if it has none.
+	if (!IronMarch::SpawnMuzzleFlash(this, Weapon->MuzzleFlash, MuzzleLocation, AimDirection, Weapon->MuzzleFlashScale))
+	{
+		AIronExplosion::SpawnEffect(GetWorld(), MuzzleLocation, 18.f * Weapon->BulletSize, Weapon->TracerColor, 0.05f);
+	}
 
 	if (Heavy)
 	{

@@ -7,6 +7,8 @@
 #include "GameFramework/DamageType.h"
 #include "IronMarchTypes.h"
 #include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 
 AIronExplosion::AIronExplosion()
 {
@@ -35,7 +37,26 @@ void AIronExplosion::Explode(UWorld* World, const FVector& Location, float Damag
 	UGameplayStatics::ApplyRadialDamageWithFalloff(World, Damage, Damage * 0.3f, Location,
 		Radius * 0.5f, Radius, 1.f, UIronExplosionDamage::StaticClass(), IgnoreActors, DamageCauser, InstigatedBy);
 
-	SpawnEffect(World, Location, Radius * 0.8f, FLinearColor(1.f, 0.45f, 0.05f), 0.35f, EffectClass);
+	SpawnFireball(World, Location, Radius * 0.8f, EffectClass);
+}
+
+void AIronExplosion::SpawnFireball(UWorld* World, const FVector& Location, float Radius, TSubclassOf<AIronExplosion> EffectClass)
+{
+	if (!World)
+	{
+		return;
+	}
+
+	// The Niagara effect lives on the class defaults (set in BP_IronExplosion), so no actor is needed for it.
+	const AIronExplosion* Defaults = EffectClass ? EffectClass->GetDefaultObject<AIronExplosion>() : GetDefault<AIronExplosion>();
+	if (Defaults && Defaults->ExplosionEffect)
+	{
+		const float Scale = Radius / Defaults->EffectReferenceRadius;
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Defaults->ExplosionEffect, Location, FRotator::ZeroRotator, FVector(Scale),
+			true, true, ENCPoolMethod::AutoRelease);
+		return;
+	}
+	SpawnEffect(World, Location, Radius, FLinearColor(1.f, 0.45f, 0.05f), 0.35f, EffectClass);
 }
 
 void AIronExplosion::SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration,

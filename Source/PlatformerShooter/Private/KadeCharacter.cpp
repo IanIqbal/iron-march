@@ -363,7 +363,8 @@ void AKadeCharacter::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
-		return; // the death clip plays in UKadeAnimInstance
+		UpdateDeath(DeltaSeconds); // the death clip plays in UKadeAnimInstance, then the ragdoll takes over
+		return;
 	}
 
 	UpdateCamera(DeltaSeconds);
@@ -643,4 +644,32 @@ void AKadeCharacter::HandleDeath(AController* Killer)
 	{
 		GameMode->OnPlayerDied();
 	}
+}
+
+void AKadeCharacter::UpdateDeath(float DeltaSeconds)
+{
+	TimeSinceDeath += DeltaSeconds;
+
+	// The clip ends with Kade mid-fall or just landed: hand the pose over to physics so he collapses for real.
+	const UAnimSequence* Clip = Animations.Death;
+	if (!bIsRagdoll && bRagdollAfterDeathClip && GetMesh()->GetPhysicsAsset()
+		&& (!Clip || TimeSinceDeath >= Clip->GetPlayLength() - RagdollBeforeClipEnd))
+	{
+		StartRagdoll();
+	}
+}
+
+void AKadeCharacter::StartRagdoll()
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetCollisionProfileName(TEXT("Ragdoll"));                // the body was NoCollision while alive
+	Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);     // don't snag on his own capsule or on enemies
+	Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);   // don't push the camera around
+	Body->SetAllBodiesSimulatePhysics(true);
+	Body->SetSimulatePhysics(true);
+	Body->WakeAllRigidBodies();
+
+	// Ragdolls start at rest; a small downward nudge makes the fall flow on from the clip instead of pausing.
+	Body->SetAllPhysicsLinearVelocity(FVector(0.f, 0.f, -150.f));
+	bIsRagdoll = true;
 }

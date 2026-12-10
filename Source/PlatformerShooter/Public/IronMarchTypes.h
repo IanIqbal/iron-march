@@ -6,6 +6,7 @@
 #include "IronMarchTypes.generated.h"
 
 class UStaticMeshComponent;
+class UNiagaraSystem;
 class USceneComponent;
 
 /** Which side an actor fights for. Damage between members of the same team is ignored. */
@@ -46,4 +47,11 @@ namespace IronMarch
 
 	/** Gives a greybox mesh a flat colour (uses the "Color" parameter of /Game/IronMarch/Materials/M_IronGreybox). */
 	PLATFORMERSHOOTER_API void Paint(UStaticMeshComponent* Mesh, const FLinearColor& Color);
+
+	/**
+	 * Plays a one-shot Niagara muzzle flash pointing along Direction. Returns false (and does nothing)
+	 * if System is null, so callers can fall back to the greybox flash.
+	 */
+	PLATFORMERSHOOTER_API bool SpawnMuzzleFlash(const UObject* WorldContext, UNiagaraSystem* System,
+		const FVector& Location, const FVector& Direction, float Scale = 1.f);
 }

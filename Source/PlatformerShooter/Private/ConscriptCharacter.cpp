@@ -239,6 +239,7 @@ void AConscriptCharacter::FireShot()
 		return;
 	}
 	AIronProjectile::Fire(this, GetMuzzleLocation(), AimDirection, BulletDamage, BulletSpeed, BulletSize, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
+	IronMarch::SpawnMuzzleFlash(this, MuzzleFlash, GetMuzzleLocation(), AimDirection, MuzzleFlashScale);
 }
 
 FVector AConscriptCharacter::GetMuzzleLocation() const
@@ -286,7 +287,10 @@ void AConscriptCharacter::HandleDeath(AController* Killer)
 		DeathPlayRate = 1.f + FMath::FRandRange(-DeathPlayRateVariation, DeathPlayRateVariation);
 	}
 
-	SetLifeSpan(CorpseTime);
+	if (CorpseTime > 0.f)
+	{
+		SetLifeSpan(CorpseTime); // otherwise the body stays until the stage reloads
+	}
 	DropScrap();
 }
 
@@ -302,6 +306,7 @@ void AConscriptCharacter::StartRagdoll(const FVector& LaunchVelocity)
 
 	Body->SetAllPhysicsLinearVelocity(LaunchVelocity);
 	bIsRagdoll = true;
+	RagdollStartTime = TimeSinceDeath;
 }
 
 void AConscriptCharacter::UpdateCorpse(float DeltaSeconds)
@@ -314,6 +319,17 @@ void AConscriptCharacter::UpdateCorpse(float DeltaSeconds)
 		&& TimeSinceDeath >= Clip->GetPlayLength() / FMath::Max(DeathPlayRate, 0.1f) - 0.05f)
 	{
 		StartRagdoll(FVector::ZeroVector);
+	}
+
+	if (CorpseTime <= 0.f)
+	{
+		// Bodies stay. Once a ragdoll has settled, put it to sleep and stop ticking: a lying body then costs ~nothing.
+		if (bIsRagdoll && TimeSinceDeath - RagdollStartTime >= RagdollSettleTime)
+		{
+			GetMesh()->PutAllRigidBodiesToSleep();
+			SetActorTickEnabled(false);
+		}
+		return;
 	}
 
 	if (TimeSinceDeath < CorpseTime - CorpseSinkTime)
