@@ -53,6 +53,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<USphereComponent> Collision;
 
+	/** What the bullet looks like. Each weapon's projectile Blueprint (BP_Projectile_*) picks the mesh, material
+	 *  and scale here; the gun's BulletSize multiplies that scale and its TracerColor tints it. */
 	UPROPERTY(VisibleAnywhere, Category = "Projectile")
 	TObjectPtr<UStaticMeshComponent> Visual;
 

@@ -123,6 +123,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation")
 	FKadeAnimSet Animations;
 
+	/** When Kade dies, his death clip plays and then physics takes over (ragdoll) for the rest of the fall. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation")
+	bool bRagdollAfterDeathClip = true;
+
+	/** Start the ragdoll this many seconds before the clip ends, while the body still has some fall in it. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation", meta = (ClampMin = "0"))
+	float RagdollBeforeClipEnd = 0.15f;
+
 	// --- Input (Enhanced Input assets in /Game/IronMarch/Input) -----------
 	// Keys are bound inside IMC_IronMarch; open it to see or change the full control list.
 	// Each action here is wired to a handler in SetupPlayerInputComponent.
@@ -189,6 +197,10 @@ private:
 	UFUNCTION()
 	void HandleDeath(AController* Killer);
 
+	/** Runs every frame while dead: switches the body to ragdoll once the death clip has (nearly) finished. */
+	void UpdateDeath(float DeltaSeconds);
+	void StartRagdoll();
+
 	// --- Components --------------------------------------------------------
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -238,6 +250,8 @@ private:
 	bool bCrouchHeld = false;
 	bool bAimLocked = false;
 	float GrenadeCooldown = 0.f;
+	float TimeSinceDeath = 0.f;
+	bool bIsRagdoll = false;
 	int32 Grenades = 0;
 
 	TWeakObjectPtr<AWorkbench> NearbyWorkbench;

@@ -15,10 +15,11 @@ class PLATFORMERSHOOTER_API UIronExplosionDamage : public UDamageType
 };
 
 class UStaticMeshComponent;
+class UNiagaraSystem;
 
 /**
- * A sphere that grows quickly and disappears. Placeholder until we have Niagara effects.
- * Also used, very small, as a bullet impact flash.
+ * A sphere that grows quickly and disappears. Used, very small, as a bullet impact flash, and for explosions
+ * until the explosion class (BP_IronExplosion) has a Niagara ExplosionEffect.
  */
 UCLASS()
 class PLATFORMERSHOOTER_API AIronExplosion : public AActor
@@ -35,7 +36,18 @@ public:
 	static void Explode(UWorld* World, const FVector& Location, float Damage, float Radius,
 		AActor* DamageCauser, AController* InstigatedBy, TSubclassOf<AIronExplosion> EffectClass = nullptr);
 
-	/** Only the visual effect, no damage. */
+	/** The look of an explosion with no damage: EffectClass's Niagara ExplosionEffect if it has one, otherwise the ball. */
+	static void SpawnFireball(UWorld* World, const FVector& Location, float Radius, TSubclassOf<AIronExplosion> EffectClass = nullptr);
+
+	/** Niagara fireball for explosions (grenades, rockets, barrels, the tank). Null = the greybox ball. */
+	UPROPERTY(EditDefaultsOnly, Category = "Explosion")
+	TObjectPtr<UNiagaraSystem> ExplosionEffect;
+
+	/** Blast radius (cm) at which ExplosionEffect plays at its authored size; bigger blasts scale it up. */
+	UPROPERTY(EditDefaultsOnly, Category = "Explosion", meta = (ClampMin = "1"))
+	float EffectReferenceRadius = 300.f;
+
+	/** Only the greybox ball, no damage (also the small bullet impact flash). */
 	static void SpawnEffect(UWorld* World, const FVector& Location, float Radius, const FLinearColor& Color, float Duration,
 		TSubclassOf<AIronExplosion> EffectClass = nullptr);
 

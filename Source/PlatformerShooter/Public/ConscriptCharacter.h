@@ -13,6 +13,7 @@ class AIronProjectile;
 class AScrapPickup;
 class UAnimSequence;
 class UStaticMesh;
+class UNiagaraSystem;
 
 /**
  * The enemy's body: movement, health, gun and visuals.
@@ -92,6 +93,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
 	TSubclassOf<AIronProjectile> ProjectileClass;
 
+	/** Niagara muzzle flash for each rifle shot. Null = no flash. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
+	TObjectPtr<UNiagaraSystem> MuzzleFlash;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript", meta = (EditCondition = "MuzzleFlash != nullptr"))
+	float MuzzleFlashScale = 1.f;
+
 	// --- Loot ----------------------------------------------------------------
 	/** Scrap dropped on death (the workbench currency). Null class = no drop. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Loot")
@@ -164,11 +172,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
 	float RagdollLaunchUp = 450.f;
 
-	/** Seconds the body stays after death (including sinking away). */
-	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0.5"))
-	float CorpseTime = 3.f;
+	/** Seconds the body stays after death (including sinking away). 0 = bodies stay for the rest of the stage. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0"))
+	float CorpseTime = 0.f;
 
-	/** The last seconds of CorpseTime, during which the body sinks through the floor. */
+	/** Ragdolls stop simulating physics this long after they start, once they've settled (saves performance). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0.5"))
+	float RagdollSettleTime = 3.f;
+
+	/** The last seconds of CorpseTime, during which the body sinks through the floor (unused when CorpseTime is 0). */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0.1"))
 	float CorpseSinkTime = 0.6f;
 
@@ -236,6 +248,7 @@ protected:
 
 	float DeathPlayRate = 1.f;
 	float TimeSinceDeath = 0.f;
+	float RagdollStartTime = 0.f;
 	bool bIsRagdoll = false;
 	bool bSinking = false;
 

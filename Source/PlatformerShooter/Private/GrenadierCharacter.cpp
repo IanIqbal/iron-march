@@ -186,6 +186,7 @@ void AGrenadierCharacter::FireShot()
 		const float SpreadDegrees = FMath::FRandRange(-RifleSpreadDegrees, RifleSpreadDegrees);
 		const FVector Direction = GetAimDirection().RotateAngleAxis(SpreadDegrees, FVector(0.f, 1.f, 0.f)); // Y = the screen's depth axis
 		AIronProjectile::Fire(this, GetMuzzleLocation(), Direction, BulletDamage, BulletSpeed, BulletSize, FLinearColor(1.f, 0.25f, 0.f), ProjectileClass);
+		IronMarch::SpawnMuzzleFlash(this, MuzzleFlash, GetMuzzleLocation(), Direction, MuzzleFlashScale);
 		return;
 	}
 
