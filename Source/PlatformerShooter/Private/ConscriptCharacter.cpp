@@ -3,7 +3,12 @@
 #include "ConscriptCharacter.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "KadeAnimInstance.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
 #include "ConscriptAIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HealthComponent.h"
@@ -11,11 +16,20 @@
 #include "IronProjectile.h"
 #include "ScrapPickup.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 
 namespace
 {
 	const FLinearColor EnemyGunGrey(0.08f, 0.08f, 0.08f);
 	const FLinearColor WarningRed(1.f, 0.f, 0.f);
+
+	// UE5 mannequin bones and material parameters.
+	const FName SoldierHandBone(TEXT("hand_r"));
+	const FName SoldierHeadBone(TEXT("head"));
+	const FName MannequinTintParam(TEXT("Paint Tint"));
+	const FName MannequinLogoParam(TEXT("LogoTint"));
+	constexpr int32 MannequinHeadLegsSlot = 0;
+	constexpr int32 MannequinTorsoSlot = 1;
 }
 
 AConscriptCharacter::AConscriptCharacter()
@@ -28,7 +42,7 @@ AConscriptCharacter::AConscriptCharacter()
 
 	bUseControllerRotationYaw = false;
 
-	// Same size as Kade (192 cm tall). The greybox body below assumes this height.
+	// Same size as Kade (192 cm tall), so the mannequin fits the capsule.
 	GetCapsuleComponent()->InitCapsuleSize(34.f, 96.f);
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -47,10 +61,26 @@ AConscriptCharacter::AConscriptCharacter()
 	Health->MaxHealth = 60.f; // 3 rifle hits
 	Health->Team = EIronTeam::Enemy;
 
-	// Greybox body. The capsule is 192 cm tall, its centre is the actor location.
+	// --- Body: the same UE5 mannequin as Kade, on ACharacter's built-in Mesh component ---
+	// It faces +Y with its origin at the feet, so turn it -90 and drop it to the capsule bottom.
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> SoldierMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetSkeletalMeshAsset(SoldierMesh.Object);
+	Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -96.f), FRotator(0.f, -90.f, 0.f));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision); // bullets hit the capsule, not the mesh
+	Body->SetGenerateOverlapEvents(false);
+	Body->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	Body->SetAnimInstanceClass(UKadeAnimInstance::StaticClass()); // shared C++ animation (idle/jog/kneel/aim/death)
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; // the gun follows hand_r
+	Animations = FKadeAnimSet::LoadMannequinRifleSet();
+
+	// Helmet: what tells a soldier apart from Kade at a glance (Kade is bare-headed and white).
+	// A flattened sphere on the crown reads as a beret/helmet. Values are in head-bone space (X runs up the head).
+	HelmetMesh = IronMarch::CreateShape(this, TEXT("Helmet"), EIronShape::Sphere, Body, FVector(15.f, 1.f, 0.f), FVector(0.17f, 0.27f, 0.27f));
+	HelmetMesh->SetupAttachment(Body, SoldierHeadBone);
+
+	// The gun is held in the right hand (see Tick); its pivot turns to the aim direction.
 	USceneComponent* Root = GetCapsuleComponent();
-	BodyMesh = IronMarch::CreateShape(this, TEXT("Body"), EIronShape::Cube, Root, FVector(0.f, 0.f, -21.f), FVector(0.5f, 0.35f, 1.5f));
-	HeadMesh = IronMarch::CreateShape(this, TEXT("Head"), EIronShape::Sphere, Root, FVector(0.f, 0.f, 76.f), FVector(0.42f));
 	AimPivot = CreateDefaultSubobject<USceneComponent>(TEXT("AimPivot"));
 	AimPivot->SetupAttachment(Root);
 	AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 35.f));
@@ -62,8 +92,8 @@ AConscriptCharacter::AConscriptCharacter()
 void AConscriptCharacter::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
-	IronMarch::Paint(BodyMesh, UniformColor);
-	IronMarch::Paint(HeadMesh, BeretColor);
+	ApplyUniform();
+	IronMarch::Paint(HelmetMesh, BeretColor);
 	IronMarch::Paint(GunMesh, EnemyGunGrey);
 
 	// The gun grows forward from the shoulder, so its centre is half its length out.
@@ -76,8 +106,20 @@ void AConscriptCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// Characters normally bump into each other. Bullets still hit us: they look for the Pawn object type, not this response.
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, bBlocksOtherCharacters ? ECR_Block : ECR_Ignore);
+	// Enemies bump into each other (Pawn = Block), so a group spreads out instead of stacking.
+	// Bullets still hit us either way: they look for the Pawn object type, not this response.
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	Capsule->SetCollisionResponseToChannel(ECC_Pawn, bBlocksOtherEnemies ? ECR_Block : ECR_Ignore);
+
+	// Kade is a Pawn too, but he should keep walking through enemies: both sides ignore each other when moving.
+	if (APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0))
+	{
+		Capsule->IgnoreActorWhenMoving(Player, true);
+		if (UPrimitiveComponent* PlayerRoot = Cast<UPrimitiveComponent>(Player->GetRootComponent()))
+		{
+			PlayerRoot->IgnoreActorWhenMoving(this, true);
+		}
+	}
 
 	Health->OnDeath.AddDynamic(this, &AConscriptCharacter::HandleDeath);
 }
@@ -88,30 +130,36 @@ void AConscriptCharacter::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
-		// Topple over in the play plane, then disappear.
-		DeathTime += DeltaSeconds;
-		const float Fall = FMath::Clamp(DeathTime / 0.3f, 0.f, 1.f) * 90.f;
-		BodyMesh->SetRelativeRotation(FRotator(-Fall, 0.f, 0.f));
-		return;
+		return; // the death clip plays in UKadeAnimInstance
 	}
 
 	TelegraphTime = bTelegraphOn ? TelegraphTime + DeltaSeconds : 0.f;
 
-	// Kneeling: shorter body, gun held low. Values are relative to the capsule centre,
-	// which the engine lowers automatically when crouching.
-	if (bIsCrouched)
+	// Keep the gun in the right hand (kneeling is done by the animation). Its rotation still comes
+	// from the aim direction, so shots go exactly where the AI aims.
+	if (GetMesh()->DoesSocketExist(SoldierHandBone))
 	{
-		BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -10.f));
-		BodyMesh->SetRelativeScale3D(FVector(0.5f, 0.35f, 0.9f));
-		HeadMesh->SetRelativeLocation(FVector(0.f, 0.f, 56.f));
-		AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 10.f));
+		AimPivot->SetWorldLocation(GetMesh()->GetSocketLocation(SoldierHandBone));
 	}
-	else
+}
+
+void AConscriptCharacter::ApplyUniform()
+{
+	// Each soldier gets its own copy of the mannequin materials, so Conscripts, Grenadiers and Snipers can differ.
+	USkeletalMeshComponent* Body = GetMesh();
+	if (!Body || Body->GetNumMaterials() < 2)
 	{
-		BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -21.f));
-		BodyMesh->SetRelativeScale3D(FVector(0.5f, 0.35f, 1.5f));
-		HeadMesh->SetRelativeLocation(FVector(0.f, 0.f, 76.f));
-		AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 35.f));
+		return;
+	}
+	if (UMaterialInstanceDynamic* Torso = Body->CreateDynamicMaterialInstance(MannequinTorsoSlot))
+	{
+		Torso->SetVectorParameterValue(MannequinTintParam, UniformColor);
+		Torso->SetVectorParameterValue(MannequinLogoParam, BeretColor);
+	}
+	if (UMaterialInstanceDynamic* HeadLegs = Body->CreateDynamicMaterialInstance(MannequinHeadLegsSlot))
+	{
+		HeadLegs->SetVectorParameterValue(MannequinTintParam, UniformColor * 0.55f); // darker trousers and face
+		HeadLegs->SetVectorParameterValue(MannequinLogoParam, BeretColor);
 	}
 }
 
@@ -146,11 +194,6 @@ FVector AConscriptCharacter::GetMuzzleLocation() const
 	return AimPivot->GetComponentLocation() + AimDirection * MuzzleLength;
 }
 
-TArray<UStaticMeshComponent*> AConscriptCharacter::DeathAttachedParts() const
-{
-	return { HeadMesh };
-}
-
 bool AConscriptCharacter::IsDead() const
 {
 	return Health->IsDead();
@@ -159,14 +202,7 @@ bool AConscriptCharacter::IsDead() const
 void AConscriptCharacter::HandleDeath(AController* Killer)
 {
 	SetTelegraph(false);
-	GunMesh->SetVisibility(false);
-
-	// Let the head topple together with the body (absolute scale keeps it round).
-	for (UStaticMeshComponent* Part : DeathAttachedParts())
-	{
-		Part->SetUsingAbsoluteScale(true);
-		Part->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepWorldTransform);
-	}
+	GunMesh->SetVisibility(false); // the helmet stays on: it rides the head bone through the death clip
 
 	// Stop moving and stop blocking bullets and Kade.
 	GetCharacterMovement()->StopMovementImmediately();

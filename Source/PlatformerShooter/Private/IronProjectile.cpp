@@ -105,6 +105,12 @@ void AIronProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AA
 		return;
 	}
 
+	// Enemy bullets fly through things only the player can damage (explosive barrels), instead of vanishing on them.
+	if (Health->bOnlyPlayerCanDamage && Team != EIronTeam::Player)
+	{
+		return;
+	}
+
 	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
 	Impact(GetActorLocation(), 25.f, Color);
 }

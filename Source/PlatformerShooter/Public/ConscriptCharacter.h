@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "KadeAnimInstance.h"
 #include "ConscriptCharacter.generated.h"
 
 class UStaticMeshComponent;
@@ -44,6 +45,7 @@ public:
 	FVector GetMuzzleLocation() const;
 	bool IsDead() const;
 	UHealthComponent* GetHealth() const { return Health; }
+	const FKadeAnimSet& GetAnimations() const { return Animations; }
 
 	/** If true, this Conscript kneels and fires low shots that Kade has to jump over. */
 	UPROPERTY(EditAnywhere, Category = "Conscript")
@@ -63,9 +65,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
 	float BulletSize = 1.6f;
 
-	/** If false, Conscripts walk through each other (and through Kade), so a group never piles up. */
+	/** If true, enemies bump into each other so they never stand inside one another. Kade always walks through enemies. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
-	bool bBlocksOtherCharacters = false;
+	bool bBlocksOtherEnemies = true;
 
 	/** Distance from the shoulder to the gun's muzzle, where bullets appear. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript")
@@ -84,11 +86,20 @@ public:
 	int32 ScrapValue = 10;
 
 	// --- Look ----------------------------------------------------------------
+	// Enemies use the same mannequin as Kade, so they are told apart by colour and headgear:
+	// Kade is the plain white mannequin with no helmet; soldiers wear tinted uniforms and a coloured helmet.
+
+	/** Torso colour (the mannequin's "Paint Tint"). Arms, legs and head get a darker shade of it. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FLinearColor UniformColor = FLinearColor(0.28f, 0.32f, 0.12f);
 
+	/** Helmet colour, also used for the chest logo. Red = Conscript, orange = Grenadier, black = Sniper. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FLinearColor BeretColor = FLinearColor(0.55f, 0.06f, 0.04f);
+
+	/** Animation clips (default: the mannequin rifle set, like Kade). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
+	FKadeAnimSet Animations;
 
 	/** Greybox gun: scale of a 100 cm cube (X = length). */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
@@ -141,8 +152,8 @@ protected:
 	UFUNCTION()
 	virtual void HandleDeath(AController* Killer);
 
-	/** Parts that fall over with the body when this Conscript dies. */
-	TArray<UStaticMeshComponent*> DeathAttachedParts() const;
+	/** Gives the mannequin its uniform colours (a per-soldier copy of each material). */
+	void ApplyUniform();
 
 	void DropScrap();
 
@@ -153,11 +164,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Conscript")
 	TObjectPtr<UHealthComponent> Health;
 
+	/** Helmet on the mannequin's head bone. */
 	UPROPERTY(VisibleAnywhere, Category = "Visual")
-	TObjectPtr<UStaticMeshComponent> BodyMesh;
-
-	UPROPERTY(VisibleAnywhere, Category = "Visual")
-	TObjectPtr<UStaticMeshComponent> HeadMesh;
+	TObjectPtr<UStaticMeshComponent> HelmetMesh;
 
 	UPROPERTY(VisibleAnywhere, Category = "Visual")
 	TObjectPtr<USceneComponent> AimPivot;
@@ -167,5 +176,4 @@ protected:
 
 private:
 	FVector AimDirection = FVector(-1.f, 0.f, 0.f);
-	float DeathTime = 0.f;
 };

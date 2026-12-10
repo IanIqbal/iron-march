@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "IronMarchGameInstance.h"
+#include "KadeAnimInstance.h"
 #include "KadeCharacter.generated.h"
 
 class UCameraComponent;
@@ -21,7 +22,7 @@ class AWorkbench;
 struct FInputActionValue;
 
 /**
- * Kade: movement, 8-way aim, grenades, health, scrap and the side-on camera.
+ * Kade: movement, 360-degree aim (mouse / right stick), grenades, health, scrap and the side-on camera.
  * Guns live in UIronWeaponComponent (primary + mods + heavy pickup); this class tells it when to fire.
  */
 UCLASS()
@@ -45,6 +46,7 @@ public:
 	bool IsArenaLocked() const { return bArenaLocked; }
 	FVector GetAimDirection() const { return AimDirection; }
 	FVector GetMuzzleLocation() const;
+	const FKadeAnimSet& GetAnimations() const { return Animations; }
 
 	// --- Scrap, guns and mods (pickups and the workbench call these) --------
 	void AddScrap(int32 Amount);
@@ -86,6 +88,12 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Camera")
 	float LookAheadSpeed = 3.f;
 
+	// --- Aim ---------------------------------------------------------------
+	/** True = mouse and right stick aim freely in any direction (360 degrees).
+	 *  False = they snap to the 8 classic directions. Keyboard-only aim (WASD) is always 8-way. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Aim")
+	bool bFreeAim = true;
+
 	// --- Weapons -----------------------------------------------------------
 	/** The gun Kade starts a new game with (DA_Rifle). After the first checkpoint the saved loadout is used instead. */
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Weapons")
@@ -109,6 +117,11 @@ public:
 	/** Which grenade class Kade throws (set to BP_IronGrenade in BP_Kade). */
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	TSubclassOf<AIronGrenade> GrenadeClass;
+
+	// --- Animation --------------------------------------------------------
+	/** Clips for UKadeAnimInstance. Default to the UE5 mannequin rifle set in /Game/Characters/Mannequins. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation")
+	FKadeAnimSet Animations;
 
 	// --- Input (Enhanced Input assets in /Game/IronMarch/Input) -----------
 	// Keys are bound inside IMC_IronMarch; open it to see or change the full control list.
@@ -176,9 +189,6 @@ private:
 	UFUNCTION()
 	void HandleDeath(AController* Killer);
 
-	/** Parts that fall over with the body when Kade dies. */
-	TArray<UStaticMeshComponent*> DeathAttachedParts() const;
-
 	// --- Components --------------------------------------------------------
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -189,16 +199,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Health")
 	TObjectPtr<UHealthComponent> Health;
 
-	UPROPERTY(VisibleAnywhere, Category = "Visual")
-	TObjectPtr<UStaticMeshComponent> BodyMesh;
+	// Kade's body is the inherited ACharacter Mesh (the UE5 mannequin, animated by UKadeAnimInstance).
 
-	UPROPERTY(VisibleAnywhere, Category = "Visual")
-	TObjectPtr<UStaticMeshComponent> HeadMesh;
-
-	UPROPERTY(VisibleAnywhere, Category = "Visual")
-	TObjectPtr<UStaticMeshComponent> HeadbandMesh;
-
-	/** Rotates to point the gun in the aim direction. */
+	/** Sits in Kade's right hand and rotates to point the gun in the aim direction. */
 	UPROPERTY(VisibleAnywhere, Category = "Visual")
 	TObjectPtr<USceneComponent> AimPivot;
 
@@ -236,7 +239,6 @@ private:
 	bool bAimLocked = false;
 	float GrenadeCooldown = 0.f;
 	int32 Grenades = 0;
-	float DeathTime = 0.f;
 
 	TWeakObjectPtr<AWorkbench> NearbyWorkbench;
 	TWeakObjectPtr<AWorkbench> ActiveWorkbench;

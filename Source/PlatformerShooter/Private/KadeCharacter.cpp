@@ -3,7 +3,10 @@
 #include "KadeCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
@@ -20,18 +23,29 @@
 #include "IronMarchTypes.h"
 #include "IronWeaponComponent.h"
 #include "IronWeaponData.h"
+#include "KadeAnimInstance.h"
 #include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Workbench.h"
 
 namespace
 {
-	const FLinearColor FatiguesBlue(0.08f, 0.22f, 0.38f); // stands out against the olive enemies
-	const FLinearColor Skin(0.75f, 0.52f, 0.38f);
-	const FLinearColor HeadbandRed(0.7f, 0.05f, 0.05f);
-
-	// Capsule sizes. Body part positions below are relative to the capsule centre.
+	// Capsule sizes. The gun pivot position below is relative to the capsule centre.
 	constexpr float StandingHalfHeight = 96.f;
 	constexpr float CrouchedHalfHeight = 48.f;
+
+	// The bone the gun is held by (UE5 mannequin).
+	const FName KadeGunHandBone(TEXT("hand_r"));
+
+	const TCHAR* const MannequinAnims = TEXT("/Game/Characters/Mannequins/Anims/");
+
+	/** Loads a default clip from the mannequin pack. Only valid inside a constructor. */
+	UAnimSequence* FindMannequinAnim(const FString& RelativePath)
+	{
+		const FString Name = FPaths::GetBaseFilename(RelativePath);
+		ConstructorHelpers::FObjectFinder<UAnimSequence> Finder(*(FString(MannequinAnims) + RelativePath + TEXT(".") + Name));
+		return Finder.Object;
+	}
 }
 
 // =============================================================================
@@ -92,11 +106,32 @@ AKadeCharacter::AKadeCharacter()
 	Health->MaxHealth = 100.f;
 	Health->Team = EIronTeam::Player;
 
-	// --- Greybox body ---
+	// --- Body: the UE5 mannequin ("Manny") on ACharacter's built-in Mesh component ---
+	// The mannequin faces +Y and has its origin at the feet, so turn it -90 and drop it to the capsule bottom.
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> MannyMesh(TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetSkeletalMeshAsset(MannyMesh.Object);
+	Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -StandingHalfHeight), FRotator(0.f, -90.f, 0.f));
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision); // bullets hit the capsule, not the mesh
+	Body->SetGenerateOverlapEvents(false);
+	Body->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	Body->SetAnimInstanceClass(UKadeAnimInstance::StaticClass()); // pure C++ animation, see KadeAnimInstance.h
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; // the gun follows hand_r
+
+	// Default clips (rifle set). BP_Kade can override any of these under Iron March > Animation.
+	Animations.Idle        = FindMannequinAnim(TEXT("Rifle/MF_Rifle_Idle_ADS"));
+	Animations.JogForward  = FindMannequinAnim(TEXT("Rifle/Jog/MF_Rifle_Jog_Fwd"));
+	Animations.JogBackward = FindMannequinAnim(TEXT("Rifle/Jog/MF_Rifle_Jog_Bwd"));
+	Animations.JumpStart   = FindMannequinAnim(TEXT("Rifle/Jump/MM_Rifle_Jump_Start"));
+	Animations.FallLoop    = FindMannequinAnim(TEXT("Rifle/Jump/MM_Rifle_Jump_Fall_Loop"));
+	Animations.Land        = FindMannequinAnim(TEXT("Rifle/Jump/MM_Rifle_Jump_Fall_Land"));
+	Animations.AimUp       = FindMannequinAnim(TEXT("Rifle/AIM/MM_Rifle_Idle_ADS_AO_CU"));
+	Animations.AimCenter   = FindMannequinAnim(TEXT("Rifle/AIM/MM_Rifle_Idle_ADS_AO_CC"));
+	Animations.AimDown     = FindMannequinAnim(TEXT("Rifle/AIM/MM_Rifle_Idle_ADS_AO_CD"));
+	Animations.Reload      = FindMannequinAnim(TEXT("Rifle/MM_Rifle_Reload"));
+	Animations.Death       = FindMannequinAnim(TEXT("Death/MM_Death_Back_01"));
+
 	USceneComponent* Root = GetCapsuleComponent();
-	BodyMesh     = IronMarch::CreateShape(this, TEXT("Body"),     EIronShape::Cube,     Root, FVector(0.f, 0.f, -21.f), FVector(0.5f, 0.35f, 1.5f));
-	HeadMesh     = IronMarch::CreateShape(this, TEXT("Head"),     EIronShape::Sphere,   Root, FVector(0.f, 0.f, 76.f),  FVector(0.42f));
-	HeadbandMesh = IronMarch::CreateShape(this, TEXT("Headband"), EIronShape::Cylinder, Root, FVector(0.f, 0.f, 84.f),  FVector(0.44f, 0.44f, 0.07f));
 
 	AimPivot = CreateDefaultSubobject<USceneComponent>(TEXT("AimPivot"));
 	AimPivot->SetupAttachment(Root);
@@ -117,9 +152,6 @@ void AKadeCharacter::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 
 	CameraBoom->TargetArmLength = CameraDistance;
-	IronMarch::Paint(BodyMesh, FatiguesBlue);
-	IronMarch::Paint(HeadMesh, Skin);
-	IronMarch::Paint(HeadbandMesh, HeadbandRed);
 }
 
 void AKadeCharacter::BeginPlay()
@@ -331,11 +363,7 @@ void AKadeCharacter::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
-		// Fall over backwards in the play plane.
-		DeathTime += DeltaSeconds;
-		const float Fall = FMath::Clamp(DeathTime / 0.35f, 0.f, 1.f) * 90.f;
-		BodyMesh->SetRelativeRotation(FRotator(Fall, 0.f, 0.f));
-		return;
+		return; // the death clip plays in UKadeAnimInstance
 	}
 
 	UpdateCamera(DeltaSeconds);
@@ -366,15 +394,19 @@ void AKadeCharacter::UpdateAim()
 	const AIronMarchPlayerController* PC = Cast<AIronMarchPlayerController>(GetController());
 	FVector Desired = FVector::ZeroVector;
 
+	bool bAnalogAim = false; // mouse and stick can aim at any angle; WASD only has 8 directions
+
 	if (AimStickInput.Size() > 0.3f)
 	{
 		// 1) Right stick.
 		Desired = FVector(AimStickInput.X, 0.f, AimStickInput.Y);
+		bAnalogAim = true;
 	}
 	else if (PC && PC->IsUsingMouseAim())
 	{
 		// 2) Mouse cursor.
 		PC->GetMouseAimDirection(AimPivot->GetComponentLocation(), Desired);
+		bAnalogAim = true;
 	}
 	else
 	{
@@ -397,7 +429,8 @@ void AKadeCharacter::UpdateAim()
 
 	if (!Desired.IsNearlyZero())
 	{
-		AimDirection = IronMarch::SnapToEightWay(Desired);
+		// Free aim: point exactly where the player aims. Otherwise snap to the nearest of 8 directions.
+		AimDirection = (bFreeAim && bAnalogAim) ? Desired.GetSafeNormal() : IronMarch::SnapToEightWay(Desired);
 	}
 
 	// Face the way we aim. When aiming straight up or down, face the way we're running.
@@ -426,22 +459,11 @@ void AKadeCharacter::UpdateMovement()
 
 void AKadeCharacter::UpdateBodyPose()
 {
-	// When crouched the engine shrinks the capsule to half height, so we shrink the greybox body to match.
-	if (bIsCrouched)
+	// The mannequin animates itself (UKadeAnimInstance). Keep the gun in his right hand;
+	// its rotation still comes from the aim direction, so shots always go exactly where you aim.
+	if (GetMesh()->DoesSocketExist(KadeGunHandBone))
 	{
-		BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -8.f));
-		BodyMesh->SetRelativeScale3D(FVector(0.5f, 0.35f, 0.8f));
-		HeadMesh->SetRelativeLocation(FVector(0.f, 0.f, 53.f));
-		HeadbandMesh->SetRelativeLocation(FVector(0.f, 0.f, 61.f));
-		AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 12.f));
-	}
-	else
-	{
-		BodyMesh->SetRelativeLocation(FVector(0.f, 0.f, -21.f));
-		BodyMesh->SetRelativeScale3D(FVector(0.5f, 0.35f, 1.5f));
-		HeadMesh->SetRelativeLocation(FVector(0.f, 0.f, 76.f));
-		HeadbandMesh->SetRelativeLocation(FVector(0.f, 0.f, 84.f));
-		AimPivot->SetRelativeLocation(FVector(0.f, 0.f, 35.f));
+		AimPivot->SetWorldLocation(GetMesh()->GetSocketLocation(KadeGunHandBone));
 	}
 }
 
@@ -571,24 +593,21 @@ void AKadeCharacter::ApplyArenaLimits()
 		return;
 	}
 	// An invisible wall on both sides: push Kade back inside and kill his sideways speed.
+	// Compare with < and > (not "clamped != X"): positions are doubles in UE5, and squeezing one into a
+	// float changes it slightly, which made this fire every frame and kill Kade's speed inside the arena.
 	FVector Location = GetActorLocation();
-	const float Clamped = FMath::Clamp(Location.X, ArenaMinX, ArenaMaxX);
-	if (Clamped != Location.X)
+	if (Location.X >= ArenaMinX && Location.X <= ArenaMaxX)
 	{
-		Location.X = Clamped;
-		SetActorLocation(Location);
-		GetCharacterMovement()->Velocity.X = 0.f;
+		return;
 	}
+	Location.X = FMath::Clamp<double>(Location.X, ArenaMinX, ArenaMaxX);
+	SetActorLocation(Location);
+	GetCharacterMovement()->Velocity.X = 0.f;
 }
 
 FVector AKadeCharacter::GetMuzzleLocation() const
 {
 	return AimPivot->GetComponentLocation() + AimDirection * Weapon->GetMuzzleLength();
-}
-
-TArray<UStaticMeshComponent*> AKadeCharacter::DeathAttachedParts() const
-{
-	return { HeadMesh, HeadbandMesh };
 }
 
 bool AKadeCharacter::IsDead() const
@@ -611,13 +630,6 @@ void AKadeCharacter::HandleDeath(AController* Killer)
 	GunMesh->SetVisibility(false);
 	BarrelPartMesh->SetVisibility(false);
 	MagazinePartMesh->SetVisibility(false);
-
-	// Let the head topple together with the body (absolute scale keeps it round).
-	for (UStaticMeshComponent* Part : DeathAttachedParts())
-	{
-		Part->SetUsingAbsoluteScale(true);
-		Part->AttachToComponent(BodyMesh, FAttachmentTransformRules::KeepWorldTransform);
-	}
 
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();

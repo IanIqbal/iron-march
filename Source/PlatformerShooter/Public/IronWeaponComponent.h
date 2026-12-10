@@ -8,6 +8,7 @@
 #include "IronWeaponData.h"
 #include "IronWeaponComponent.generated.h"
 
+class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
@@ -87,6 +88,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> GunMesh;
+
+	/** The greybox cube GunMesh starts with, restored for weapons that have no GunModel. */
+	UPROPERTY()
+	TObjectPtr<UStaticMesh> GreyboxGunShape;
 
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> BarrelPartMesh;
