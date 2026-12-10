@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "IronWeaponComponent.h"
 #include "ConscriptCharacter.h"
+#include "GrenadierCharacter.h"
 #include "KadeCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 #include "TwoBoneIK.h"
@@ -101,6 +102,14 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 		Anims = Soldier->GetAnimations();
 		bIsDeadNow = Soldier->IsDead();
 		AimDirection = Soldier->GetAimDirection(); // enemies never reload on screen
+		DeathPlayRate = Soldier->GetDeathPlayRate();
+
+		// The Grenadier runs its own throw clock, so the release frame lines up with the grenade spawning.
+		ThrowWeight = 0.f;
+		if (const AGrenadierCharacter* Grenadier = Cast<AGrenadierCharacter>(Soldier))
+		{
+			Grenadier->GetThrowPose(ThrowTime, ThrowWeight);
+		}
 	}
 	else
 	{
@@ -117,7 +126,7 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 			DeathTime = 0.f;
 		}
 		bDead = true;
-		DeathTime += Dt;
+		DeathTime += Dt * DeathPlayRate;
 		return;
 	}
 	bDead = false;
@@ -249,7 +258,15 @@ bool FKadeAnimProxy::Evaluate(FPoseContext& Output)
 		BlendInto(Output, Reload, ReloadWeight, MakeUpperBodyMask(Output));
 	}
 
-	// 5. Point the rifle up/down.
+	// 5. Grenade throw, whole body (the Grenadier stands still while throwing).
+	if (Anims.Throw && ThrowWeight > KINDA_SMALL_NUMBER)
+	{
+		FPoseContext Throw(Output);
+		Sample(Anims.Throw, ThrowTime, false, Throw);
+		BlendInto(Output, Throw, ThrowWeight);
+	}
+
+	// 6. Point the rifle up/down.
 	ApplyAimOffset(Output);
 	return true;
 }
@@ -369,8 +386,8 @@ void FKadeAnimProxy::ApplyAimOffset(FPoseContext& Output) const
 		BlendInto(Additive, Tilted, Alpha);
 	}
 
-	// While reloading the clip owns the arms, so fade the aim tilt out.
+	// While reloading or throwing the clip owns the arms, so fade the aim tilt out.
 	FAnimationPoseData Base(Output);
 	FAnimationPoseData Offset(Additive);
-	FAnimationRuntime::AccumulateMeshSpaceRotationAdditiveToLocalPose(Base, Offset, 1.f - ReloadWeight);
+	FAnimationRuntime::AccumulateMeshSpaceRotationAdditiveToLocalPose(Base, Offset, (1.f - ReloadWeight) * (1.f - ThrowWeight));
 }

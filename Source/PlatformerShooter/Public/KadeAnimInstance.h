@@ -36,6 +36,9 @@ struct FKadeAnimSet
 	UPROPERTY(EditAnywhere, Category = "Actions") TObjectPtr<UAnimSequence> Reload;
 	UPROPERTY(EditAnywhere, Category = "Actions") TObjectPtr<UAnimSequence> Death;
 
+	/** Grenade throw (Grenadier only). Which part plays, and how fast, comes from AGrenadierCharacter. */
+	UPROPERTY(EditAnywhere, Category = "Actions") TObjectPtr<UAnimSequence> Throw;
+
 	/** The UE5 mannequin's rifle clips. Only call from a constructor (it uses ConstructorHelpers). */
 	static FKadeAnimSet LoadMannequinRifleSet();
 };
@@ -50,7 +53,8 @@ struct FKadeAnimSet
  *   2. Crouch: hips lowered, legs bent with two-bone IK so the feet stay planted.
  *   3. Air: jump start / fall loop, and a short landing dip.
  *   4. Reload: upper body (spine and up) only.
- *   5. Aim offset: tilts the arms and spine to point the rifle up or down.
+ *   5. Throw (Grenadier): full body, faded in and out.
+ *   6. Aim offset: tilts the arms and spine to point the rifle up or down.
  *   Death replaces everything.
  */
 struct FKadeAnimProxy : public FAnimInstanceProxy
@@ -84,6 +88,8 @@ private:
 	float LandTime = 100.f;
 	float ReloadTime = 0.f;
 	float DeathTime = 0.f;
+	float ThrowTime = 0.f;      // seconds into the throw clip (set by the Grenadier)
+	float DeathPlayRate = 1.f;  // enemies randomise it a little
 
 	// Blend weights, smoothed so nothing pops.
 	float JogForwardWeight = 0.f;
@@ -92,6 +98,7 @@ private:
 	float RisingWeight = 0.f;   // within the air layer: 1 = jump start, 0 = fall loop
 	float CrouchWeight = 0.f;
 	float ReloadWeight = 0.f;
+	float ThrowWeight = 0.f;
 	float AimPitch = 0.f;       // -1 = straight down, +1 = straight up
 
 	bool bWasInAir = false;

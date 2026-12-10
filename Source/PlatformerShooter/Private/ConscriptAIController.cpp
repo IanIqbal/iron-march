@@ -35,7 +35,7 @@ void AConscriptAIController::EnterState(EState NewState)
 		break;
 
 	case EState::Warn:
-		StateTimer = Me ? Me->WarnTime : 0.5f;
+		StateTimer = Me ? Me->GetWarnTime() : 0.5f;
 		if (Me)
 		{
 			if (Me->bFiresLow) { Me->Crouch(); }
@@ -44,13 +44,13 @@ void AConscriptAIController::EnterState(EState NewState)
 		break;
 
 	case EState::Burst:
-		ShotsLeft = Me ? Me->BurstCount : 1;
+		ShotsLeft = Me ? Me->GetBurstCount() : 1;
 		StateTimer = 0.f; // first shot right away
 		if (Me) { Me->SetTelegraph(false); }
 		break;
 
 	case EState::Cooldown:
-		StateTimer = Me ? FMath::FRandRange(Me->CooldownMin, Me->CooldownMax) : 1.f;
+		StateTimer = Me ? Me->GetCooldownTime() : 1.f;
 		if (Me) { Me->UnCrouch(); }
 		break;
 	}
@@ -141,9 +141,10 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 		{
 			Me->FireShot();
 			--ShotsLeft;
-			StateTimer = Me->ShotInterval;
+			StateTimer = Me->GetShotInterval();
 			if (ShotsLeft <= 0)
 			{
+				Me->OnAttackFinished();
 				EnterState(EState::Cooldown);
 			}
 		}

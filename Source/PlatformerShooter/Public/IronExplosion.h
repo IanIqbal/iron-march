@@ -4,7 +4,15 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/DamageType.h"
 #include "IronExplosion.generated.h"
+
+/** Damage type of every explosion (grenades, rockets, barrels), so victims can tell a blast from a bullet. */
+UCLASS()
+class PLATFORMERSHOOTER_API UIronExplosionDamage : public UDamageType
+{
+	GENERATED_BODY()
+};
 
 class UStaticMeshComponent;
 

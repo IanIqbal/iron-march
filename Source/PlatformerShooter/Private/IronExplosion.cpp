@@ -33,7 +33,7 @@ void AIronExplosion::Explode(UWorld* World, const FVector& Location, float Damag
 		IgnoreActors.Add(DamageCauser);
 	}
 	UGameplayStatics::ApplyRadialDamageWithFalloff(World, Damage, Damage * 0.3f, Location,
-		Radius * 0.5f, Radius, 1.f, UDamageType::StaticClass(), IgnoreActors, DamageCauser, InstigatedBy);
+		Radius * 0.5f, Radius, 1.f, UIronExplosionDamage::StaticClass(), IgnoreActors, DamageCauser, InstigatedBy);
 
 	SpawnEffect(World, Location, Radius * 0.8f, FLinearColor(1.f, 0.45f, 0.05f), 0.35f, EffectClass);
 }

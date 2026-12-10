@@ -12,6 +12,7 @@ ASniperCharacter::ASniperCharacter()
 	UniformColor = FLinearColor(0.2f, 0.24f, 0.2f);
 	BeretColor = FLinearColor(0.03f, 0.03f, 0.03f);
 	GunScale = FVector(1.1f, 0.07f, 0.09f);
+	GunModel = nullptr; // long greybox rifle by default; BP_Sniper sets the real sniper rifle mesh
 
 	// One big, slow-to-arrive, clearly-announced shot.
 	bHoldsPosition = true;
@@ -61,7 +62,7 @@ void ASniperCharacter::Tick(float DeltaSeconds)
 	const float Length = bHit ? Hit.Distance : LaserLength;
 
 	// The laser cube is centred on its position, so move it half its length forward from the muzzle.
-	const float MuzzleX = GunScale.X * 100.f;
+	const float MuzzleX = MuzzleLength - 5.f; // the gun's tip, for the greybox gun or a real model
 	Laser->SetRelativeLocation(FVector(MuzzleX + Length * 0.5f, 0.f, 0.f));
 	Laser->SetRelativeScale3D(FVector(Length / 100.f, 0.02f, 0.02f));
 
