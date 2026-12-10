@@ -2,6 +2,7 @@
 
 #include "ConscriptCharacter.h"
 
+#include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -74,6 +75,26 @@ AConscriptCharacter::AConscriptCharacter()
 	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones; // the gun follows hand_r
 	Animations = FKadeAnimSet::LoadMannequinRifleSet();
 
+	// Death clips from the mannequin pack (Manny faces +Y; checked which way each one falls).
+	auto FindDeath = [](const TCHAR* Name) -> UAnimSequence*
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Characters/Mannequins/Anims/Death/%s.%s"), Name, Name);
+		ConstructorHelpers::FObjectFinder<UAnimSequence> Finder(*Path);
+		return Finder.Object;
+	};
+	UAnimSequence* FallBack1  = FindDeath(TEXT("MM_Death_Front_01"));
+	UAnimSequence* FallBack2  = FindDeath(TEXT("MM_Death_Front_02"));
+	UAnimSequence* FallSide1  = FindDeath(TEXT("MM_Death_Front_03"));
+	UAnimSequence* FallSide2  = FindDeath(TEXT("MM_Death_Left_01"));
+	UAnimSequence* FallSide3  = FindDeath(TEXT("MM_Death_Right_01"));
+	UAnimSequence* FallFwd    = FindDeath(TEXT("MM_Death_Back_01"));
+	DeathsShotFromFront  = { FallBack1, FallBack2, FallSide1, FallSide2, FallSide3 };
+	DeathsShotFromBehind = { FallFwd, FallSide2, FallSide3 };
+
+	// The UE template rifle, same as Kade's. (Static meshes are safe to load here, unlike retargeted clips.)
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RifleFinder(TEXT("/Game/Weapons/Rifle/Meshes/SM_Rifle.SM_Rifle"));
+	GunModel = RifleFinder.Object;
+
 	// Helmet: what tells a soldier apart from Kade at a glance (Kade is bare-headed and white).
 	// A flattened sphere on the crown reads as a beret/helmet. Values are in head-bone space (X runs up the head).
 	HelmetMesh = IronMarch::CreateShape(this, TEXT("Helmet"), EIronShape::Sphere, Body, FVector(15.f, 1.f, 0.f), FVector(0.17f, 0.27f, 0.27f));
@@ -94,12 +115,25 @@ void AConscriptCharacter::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 	ApplyUniform();
 	IronMarch::Paint(HelmetMesh, BeretColor);
-	IronMarch::Paint(GunMesh, EnemyGunGrey);
 
-	// The gun grows forward from the shoulder, so its centre is half its length out.
-	GunMesh->SetRelativeScale3D(GunScale);
-	GunMesh->SetRelativeLocation(FVector(GunScale.X * 50.f, 0.f, 0.f));
-	MuzzleLength = GunScale.X * 100.f + 5.f;
+	// Set here, not only in the constructor, so an old value saved in a Blueprint or level can't hide the gun.
+	GunMesh->SetVisibility(true);
+	if (GunModel)
+	{
+		GunMesh->SetStaticMesh(GunModel);
+		GunMesh->SetRelativeTransform(GunModelTransform);
+		GunMesh->EmptyOverrideMaterials();
+		MuzzleLength = GunModelLength + 5.f;
+	}
+	else
+	{
+		// Greybox gun: grows forward from the hand, so its centre is half its length out.
+		IronMarch::Paint(GunMesh, EnemyGunGrey);
+		GunMesh->SetRelativeScale3D(GunScale);
+		GunMesh->SetRelativeLocation(FVector(GunScale.X * 50.f, 0.f, 0.f));
+		MuzzleLength = GunScale.X * 100.f + 5.f;
+	}
+	bGunWarning = false;
 }
 
 void AConscriptCharacter::BeginPlay()
@@ -130,7 +164,8 @@ void AConscriptCharacter::Tick(float DeltaSeconds)
 
 	if (IsDead())
 	{
-		return; // the death clip plays in UKadeAnimInstance
+		UpdateCorpse(DeltaSeconds); // the death clip itself plays in UKadeAnimInstance
+		return;
 	}
 
 	TelegraphTime = bTelegraphOn ? TelegraphTime + DeltaSeconds : 0.f;
@@ -177,7 +212,24 @@ void AConscriptCharacter::FaceDirection(float Sign)
 void AConscriptCharacter::SetTelegraph(bool bOn)
 {
 	bTelegraphOn = bOn;
-	IronMarch::Paint(GunMesh, bOn ? WarningRed : EnemyGunGrey);
+	SetGunWarning(bOn);
+}
+
+void AConscriptCharacter::SetGunWarning(bool bOn)
+{
+	if (bOn == bGunWarning)
+	{
+		return; // the AI calls SetTelegraph(false) every frame while Kade is dead
+	}
+	bGunWarning = bOn;
+	if (bOn || !GunModel)
+	{
+		IronMarch::Paint(GunMesh, bOn ? WarningRed : EnemyGunGrey);
+	}
+	else
+	{
+		GunMesh->EmptyOverrideMaterials(); // back to the rifle's own materials
+	}
 }
 
 void AConscriptCharacter::FireShot()
@@ -210,8 +262,80 @@ void AConscriptCharacter::HandleDeath(AController* Killer)
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	DetachFromControllerPendingDestroy(); // the AI stops thinking
-	SetLifeSpan(1.5f);
+
+	// How he falls depends on what killed him.
+	const FVector HitDirection = Health->GetLastHitDirection();
+	if (bRagdollOnExplosion && Health->WasLastHitExplosive() && GetMesh()->GetPhysicsAsset())
+	{
+		// Thrown along the screen (X) only, so bodies don't fly into or out of the screen.
+		const float Side = HitDirection.X >= 0.f ? 1.f : -1.f;
+		StartRagdoll(FVector(Side * RagdollLaunchSpeed, 0.f, RagdollLaunchUp));
+	}
+	else
+	{
+		// Shot from the front = the bullet travels against the way he faces.
+		const bool bShotFromFront = FVector::DotProduct(HitDirection, GetActorForwardVector()) <= 0.f;
+		const TArray<TObjectPtr<UAnimSequence>>& Pool = bShotFromFront ? DeathsShotFromFront : DeathsShotFromBehind;
+		if (Pool.Num() > 0)
+		{
+			if (UAnimSequence* Pick = Pool[FMath::RandHelper(Pool.Num())])
+			{
+				Animations.Death = Pick; // this soldier's own copy of the clip set
+			}
+		}
+		DeathPlayRate = 1.f + FMath::FRandRange(-DeathPlayRateVariation, DeathPlayRateVariation);
+	}
+
+	SetLifeSpan(CorpseTime);
 	DropScrap();
+}
+
+void AConscriptCharacter::StartRagdoll(const FVector& LaunchVelocity)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetCollisionProfileName(TEXT("Ragdoll"));
+	Body->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);   // Kade and other enemies walk through bodies
+	Body->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Body->SetAllBodiesSimulatePhysics(true);
+	Body->SetSimulatePhysics(true);
+	Body->WakeAllRigidBodies();
+
+	Body->SetAllPhysicsLinearVelocity(LaunchVelocity);
+	bIsRagdoll = true;
+}
+
+void AConscriptCharacter::UpdateCorpse(float DeltaSeconds)
+{
+	TimeSinceDeath += DeltaSeconds;
+
+	// The death clip ends mid-fall: let physics finish it, starting from the clip's last pose.
+	const UAnimSequence* Clip = Animations.Death;
+	if (!bIsRagdoll && bRagdollAfterDeathClip && Clip && GetMesh()->GetPhysicsAsset()
+		&& TimeSinceDeath >= Clip->GetPlayLength() / FMath::Max(DeathPlayRate, 0.1f) - 0.05f)
+	{
+		StartRagdoll(FVector::ZeroVector);
+	}
+
+	if (TimeSinceDeath < CorpseTime - CorpseSinkTime)
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* Body = GetMesh();
+	if (bIsRagdoll)
+	{
+		// Stop touching the floor: gravity pulls the ragdoll down through it.
+		if (!bSinking)
+		{
+			Body->SetCollisionResponseToAllChannels(ECR_Ignore);
+		}
+	}
+	else
+	{
+		// Animated body: slide it down about a body-width over the sink time.
+		Body->AddWorldOffset(FVector(0.f, 0.f, -(60.f / CorpseSinkTime) * DeltaSeconds));
+	}
+	bSinking = true;
 }
 
 void AConscriptCharacter::DropScrap()

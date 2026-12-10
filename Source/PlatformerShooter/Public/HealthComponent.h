@@ -48,6 +48,12 @@ public:
 	/** Adds health. Returns false (and does nothing) if already full or dead. */
 	bool Heal(float Amount);
 
+	/** Direction the latest hit travelled (for a death that falls the right way). Zero if unknown. */
+	FVector GetLastHitDirection() const { return LastHitDirection; }
+
+	/** True if the latest hit was an explosion (grenade, rocket, barrel). */
+	bool WasLastHitExplosive() const { return bLastHitExplosive; }
+
 	/** Team of an actor, read from its HealthComponent. Actors without one are Neutral. */
 	static EIronTeam GetTeamOf(const AActor* Actor);
 
@@ -61,4 +67,7 @@ private:
 
 	float CurrentHealth = 0.f;
 	bool bIsDead = false;
+
+	FVector LastHitDirection = FVector::ZeroVector;
+	bool bLastHitExplosive = false;
 };

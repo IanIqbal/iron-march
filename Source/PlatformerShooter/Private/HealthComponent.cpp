@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
+#include "IronExplosion.h"
 
 UHealthComponent::UHealthComponent()
 {
@@ -41,6 +42,17 @@ void UHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage, const
 	if (bOnlyPlayerCanDamage && GetTeamOf(Attacker) != EIronTeam::Player)
 	{
 		return;
+	}
+
+	// Remember how this hit arrived: a bullet travels along its velocity, a blast pushes away from its centre.
+	bLastHitExplosive = DamageType && DamageType->IsA<UIronExplosionDamage>();
+	LastHitDirection = FVector::ZeroVector;
+	if (DamageCauser)
+	{
+		const FVector CauserVelocity = DamageCauser->GetVelocity();
+		LastHitDirection = (!bLastHitExplosive && !CauserVelocity.IsNearlyZero())
+			? CauserVelocity.GetSafeNormal()
+			: (GetOwner()->GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal();
 	}
 
 	CurrentHealth = FMath::Max(CurrentHealth - Damage, 0.f);

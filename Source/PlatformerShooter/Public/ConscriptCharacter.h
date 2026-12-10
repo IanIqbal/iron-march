@@ -11,6 +11,8 @@ class UStaticMeshComponent;
 class UHealthComponent;
 class AIronProjectile;
 class AScrapPickup;
+class UAnimSequence;
+class UStaticMesh;
 
 /**
  * The enemy's body: movement, health, gun and visuals.
@@ -42,10 +44,23 @@ public:
 	/** One attack: a bullet for Conscripts and Snipers, a lobbed grenade for Grenadiers. */
 	virtual void FireShot();
 
+	// Attack timing read by the AI. The defaults return the "Conscript|AI" numbers below;
+	// the Grenadier overrides them because it alternates between two attacks.
+	virtual float GetWarnTime() const { return WarnTime; }
+	virtual int32 GetBurstCount() const { return BurstCount; }
+	virtual float GetShotInterval() const { return ShotInterval; }
+	virtual float GetCooldownTime() const { return FMath::FRandRange(CooldownMin, CooldownMax); }
+
+	/** The AI calls this after the last shot of an attack, just before the cooldown starts. */
+	virtual void OnAttackFinished() {}
+
 	FVector GetMuzzleLocation() const;
 	bool IsDead() const;
 	UHealthComponent* GetHealth() const { return Health; }
 	const FKadeAnimSet& GetAnimations() const { return Animations; }
+
+	/** Speed of the death clip (randomised a little per soldier so a group doesn't fall in sync). */
+	float GetDeathPlayRate() const { return DeathPlayRate; }
 
 	/** If true, this Conscript kneels and fires low shots that Kade has to jump over. */
 	UPROPERTY(EditAnywhere, Category = "Conscript")
@@ -101,9 +116,61 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FKadeAnimSet Animations;
 
-	/** Greybox gun: scale of a 100 cm cube (X = length). */
+	/** Greybox gun: scale of a 100 cm cube (X = length). Only used when GunModel is empty. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FVector GunScale = FVector(0.7f, 0.1f, 0.12f);
+
+	/** Real gun mesh (default: the UE template SM_Rifle, same as Kade's). Empty = the greybox gun above. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
+	TObjectPtr<UStaticMesh> GunModel;
+
+	/** Places GunModel relative to the hand (the aim pivot). +X = aim direction. The template rifle points along +Y, so Yaw -90. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
+	FTransform GunModelTransform = FTransform(FRotator(0.f, -90.f, 0.f));
+
+	/** Grip-to-muzzle length of GunModel in cm (where bullets appear). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
+	float GunModelLength = 52.f;
+
+	// --- Death -------------------------------------------------------------------
+	// Bullet kills play a death clip picked at random from the pool that matches where the shot came from.
+	// Explosion kills switch the body to a ragdoll and throw it away from the blast.
+
+	/** Shot from the front: clips that fall backwards or sideways. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	TArray<TObjectPtr<UAnimSequence>> DeathsShotFromFront;
+
+	/** Shot from behind: clips that fall forwards or sideways. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	TArray<TObjectPtr<UAnimSequence>> DeathsShotFromBehind;
+
+	/** Each death clip plays at 1 +/- this speed (0.12 = 88% to 112%). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0", ClampMax = "0.5"))
+	float DeathPlayRateVariation = 0.12f;
+
+	/** The mannequin death clips stop mid-fall (they're made to hand over to physics), so finish the fall as a ragdoll. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	bool bRagdollAfterDeathClip = true;
+
+	/** Explosion kills become a ragdoll instead of playing a clip. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	bool bRagdollOnExplosion = true;
+
+	/** How fast an explosion throws the body sideways, away from the blast (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	float RagdollLaunchSpeed = 700.f;
+
+	/** Upward part of the throw (cm/s). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death")
+	float RagdollLaunchUp = 450.f;
+
+	/** Seconds the body stays after death (including sinking away). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0.5"))
+	float CorpseTime = 3.f;
+
+	/** The last seconds of CorpseTime, during which the body sinks through the floor. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Death", meta = (ClampMin = "0.1"))
+	float CorpseSinkTime = 0.6f;
 
 	// --- AI tuning (read by AConscriptAIController) ---------------------------
 	/** Only attacks within this horizontal distance (roughly half a screen, so nobody shoots from off-screen). */
@@ -156,6 +223,21 @@ protected:
 	void ApplyUniform();
 
 	void DropScrap();
+
+	/** Turns the body into a ragdoll, starting from its current pose, moving at LaunchVelocity. */
+	void StartRagdoll(const FVector& LaunchVelocity);
+
+	/** Red warning on the gun (true) or its normal look (false). */
+	void SetGunWarning(bool bOn);
+	bool bGunWarning = false;
+
+	/** Moves the body down through the floor near the end of CorpseTime. */
+	void UpdateCorpse(float DeltaSeconds);
+
+	float DeathPlayRate = 1.f;
+	float TimeSinceDeath = 0.f;
+	bool bIsRagdoll = false;
+	bool bSinking = false;
 
 	/** Seconds the warning has been showing (0 when off). */
 	float TelegraphTime = 0.f;
