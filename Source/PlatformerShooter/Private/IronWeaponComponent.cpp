@@ -18,6 +18,7 @@ UIronWeaponComponent::UIronWeaponComponent()
 void UIronWeaponComponent::SetVisuals(UStaticMeshComponent* InGun, UStaticMeshComponent* InBarrelPart, UStaticMeshComponent* InMagazinePart)
 {
 	GunMesh = InGun;
+	GreyboxGunShape = InGun ? InGun->GetStaticMesh() : nullptr;
 	BarrelPartMesh = InBarrelPart;
 	MagazinePartMesh = InMagazinePart;
 }
@@ -250,13 +251,28 @@ void UIronWeaponComponent::RefreshVisuals()
 		return;
 	}
 
-	// The gun cube grows forward from the grip (the aim pivot), so its centre is half its length out.
-	GunMesh->SetRelativeScale3D(Weapon->GunScale);
-	GunMesh->SetRelativeLocation(FVector(Weapon->GunScale.X * 50.f, 0.f, 0.f));
-	IronMarch::Paint(GunMesh, Weapon->GunColor);
+	float GunLength = 0.f;
+	if (Weapon->GunModel)
+	{
+		// Real mesh: use its own materials and the placement from the data asset.
+		GunMesh->SetStaticMesh(Weapon->GunModel);
+		GunMesh->EmptyOverrideMaterials();
+		GunMesh->SetRelativeTransform(Weapon->GunModelTransform);
+		GunLength = Weapon->GunModelLength;
+	}
+	else
+	{
+		// Greybox: the gun cube grows forward from the grip (the aim pivot), so its centre is half its length out.
+		GunMesh->SetStaticMesh(GreyboxGunShape);
+		GunMesh->SetRelativeRotation(FRotator::ZeroRotator);
+		GunMesh->SetRelativeScale3D(Weapon->GunScale);
+		GunMesh->SetRelativeLocation(FVector(Weapon->GunScale.X * 50.f, 0.f, 0.f));
+		IronMarch::Paint(GunMesh, Weapon->GunColor);
+		GunLength = Weapon->GunScale.X * 100.f;
+	}
 
-	const float MuzzleX = Weapon->GunScale.X * 100.f;
-	const float MiddleX = Weapon->GunScale.X * 50.f;
+	const float MuzzleX = GunLength;
+	const float MiddleX = GunLength * 0.5f;
 
 	auto ShowPart = [](UStaticMeshComponent* Part, const UIronWeaponMod* Mod, float AnchorX)
 	{

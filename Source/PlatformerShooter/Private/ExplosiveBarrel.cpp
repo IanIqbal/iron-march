@@ -1,4 +1,4 @@
-// Iron March - explosive barrel.
+// Iron March - explosive barrel. Only Kade can set it off (directly, or through a chain of barrels he started).
 
 #include "ExplosiveBarrel.h"
 
@@ -24,6 +24,7 @@ AExplosiveBarrel::AExplosiveBarrel()
 	Health = CreateDefaultSubobject<UHealthComponent>(TEXT("Health"));
 	Health->MaxHealth = 10.f; // any single bullet sets it off
 	Health->Team = EIronTeam::Neutral;
+	Health->bOnlyPlayerCanDamage = true; // enemies' stray shots and grenades don't set barrels off: they're Kade's tool
 }
 
 void AExplosiveBarrel::OnConstruction(const FTransform& Transform)

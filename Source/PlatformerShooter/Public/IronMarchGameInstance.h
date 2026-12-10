@@ -8,6 +8,7 @@
 
 class UIronWeaponData;
 class UIronWeaponMod;
+class UIronStoryData;
 
 /** Which mods are bolted onto one primary weapon. */
 USTRUCT()
@@ -55,8 +56,12 @@ struct FIronLoadout
 
 /**
  * Unreal keeps one GameInstance alive for the whole session, while levels (and everything in them)
- * are thrown away on every reload. So this is where the "save" for checkpoints lives.
+ * are thrown away on every reload. So this is where the "save" for checkpoints lives, and where the
+ * game remembers which story panels to show next.
  * Heavy weapons and health are deliberately NOT saved: you respawn with full health and your primary.
+ *
+ * Game flow (GDD): main menu -> opening panels -> Stage 1 -> panel -> Stage 2 -> panel -> Stage 3
+ * -> ending panels and credits -> main menu. Menus and panels live on the frontend level.
  */
 UCLASS()
 class PLATFORMERSHOOTER_API UIronMarchGameInstance : public UGameInstance
@@ -64,6 +69,36 @@ class PLATFORMERSHOOTER_API UIronMarchGameInstance : public UGameInstance
 	GENERATED_BODY()
 
 public:
+	// --- Levels and story (set in BP_IronMarchGameInstance) -----------------
+	/** The menu / story level (L_Frontend). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Flow")
+	TSoftObjectPtr<UWorld> FrontendLevel;
+
+	/** Where a new game starts (L_Stage1). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Flow")
+	TSoftObjectPtr<UWorld> FirstStage;
+
+	/** Panels shown after "New Game", before Stage 1. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Flow")
+	TObjectPtr<UIronStoryData> OpeningStory;
+
+	/** Forgets the whole run and queues the opening panels. */
+	void StartNewGame();
+
+	/** Show Story on the frontend, then load NextLevel (empty = back to the main menu). */
+	void QueueStory(UIronStoryData* Story, const TSoftObjectPtr<UWorld>& NextLevel);
+	UIronStoryData* GetPendingStory() const { return PendingStory; }
+
+	/** Called when the panels are done: loads the next stage, or the main menu after the ending. */
+	void FinishStory(const UObject* WorldContext);
+
+	void OpenFrontend(const UObject* WorldContext);
+
+	/** The stage being played, for "Continue" on the main menu. Empty = no run in progress. */
+	void SetCurrentStage(const FString& LevelName) { CurrentStage = LevelName; }
+	bool HasRunInProgress() const { return !CurrentStage.IsEmpty(); }
+	void ContinueRun(const UObject* WorldContext);
+
 	/** Remembers a checkpoint in the current level. Respawns happen here until a later one is reached. */
 	void SaveCheckpoint(const UObject* WorldContext, const FTransform& RespawnTransform, const FIronLoadout& Loadout);
 
@@ -86,4 +121,10 @@ private:
 	FString CheckpointLevel;
 
 	FTransform CheckpointTransform;
+
+	UPROPERTY()
+	TObjectPtr<UIronStoryData> PendingStory;
+
+	TSoftObjectPtr<UWorld> LevelAfterStory;
+	FString CurrentStage;
 };

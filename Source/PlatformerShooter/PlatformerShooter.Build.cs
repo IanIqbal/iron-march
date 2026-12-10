@@ -15,7 +15,8 @@ public class PlatformerShooter : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore",
 			"EnhancedInput", // keyboard / mouse / controller input
-			"AIModule"       // AAIController for the Conscript enemy
+			"AIModule",      // AAIController for the Conscript enemy
+			"AnimationCore"  // two-bone IK for Kade's crouch
 		});
 	}
 }

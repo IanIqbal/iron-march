@@ -8,6 +8,7 @@
 
 class AIronProjectile;
 class AIronExplosion;
+class UStaticMesh;
 
 /** The two mod slots every primary has (GDD: "Barrel (damage and spread) and Magazine (capacity and reload)"). */
 UENUM(BlueprintType)
@@ -148,6 +149,19 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Weapon|Visual")
 	FLinearColor GunColor = FLinearColor(0.1f, 0.1f, 0.1f);
 
+	/** Real gun mesh (e.g. the UE template's SM_Rifle). If set, it replaces the greybox cube above. */
+	UPROPERTY(EditAnywhere, Category = "Weapon|Visual")
+	TObjectPtr<UStaticMesh> GunModel;
+
+	/** Places GunModel relative to the grip, which is the aim pivot in Kade's hand. +X = aim direction.
+	 *  The template rifle points along +Y, so it needs Yaw -90. */
+	UPROPERTY(EditAnywhere, Category = "Weapon|Visual", meta = (EditCondition = "GunModel != nullptr"))
+	FTransform GunModelTransform = FTransform(FRotator(0.f, -90.f, 0.f));
+
+	/** Grip-to-muzzle distance of GunModel in cm (where bullets appear and barrel mods attach). */
+	UPROPERTY(EditAnywhere, Category = "Weapon|Visual", meta = (EditCondition = "GunModel != nullptr"))
+	float GunModelLength = 52.f;
+
 	/** Which bullet class to spawn (BP_IronProjectile). Null = the C++ class. */
 	UPROPERTY(EditAnywhere, Category = "Weapon|Visual")
 	TSubclassOf<AIronProjectile> ProjectileClass;
@@ -165,5 +179,5 @@ public:
 	TArray<TObjectPtr<UIronWeaponMod>> MagazineMods;
 
 	/** Length of the gun from the grip to the muzzle, used for where bullets appear. */
-	float GetMuzzleLength() const { return GunScale.X * 100.f + 5.f; }
+	float GetMuzzleLength() const { return (GunModel ? GunModelLength : GunScale.X * 100.f) + 5.f; }
 };

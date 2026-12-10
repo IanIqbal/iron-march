@@ -28,6 +28,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Health")
 	EIronTeam Team = EIronTeam::Neutral;
 
+	/** Only damage from the player (Kade, or explosions he set off) counts. Enemy bullets and grenades are ignored. */
+	UPROPERTY(EditAnywhere, Category = "Health")
+	bool bOnlyPlayerCanDamage = false;
+
 	/** Fired whenever health goes up or down. */
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FIronHealthChanged OnHealthChanged;

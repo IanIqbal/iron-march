@@ -36,7 +36,7 @@ void AStageExit::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor*
 	}
 	bTriggered = true;
 
-	if (NextLevel.IsNull())
+	if (NextLevel.IsNull() && !StoryAfter)
 	{
 		AIronMarchHUD::ShowToast(this, ClearMessage + TEXT("  -  TO BE CONTINUED"), 6.f);
 		return;
@@ -46,6 +46,7 @@ void AStageExit::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor*
 	if (UIronMarchGameInstance* GameInstance = GetGameInstance<UIronMarchGameInstance>())
 	{
 		GameInstance->SaveForNextStage(Kade->MakeLoadout());
+		GameInstance->QueueStory(StoryAfter, NextLevel);
 	}
 	AIronMarchHUD::ShowToast(this, ClearMessage, Delay);
 	GetWorldTimerManager().SetTimer(LoadTimer, this, &AStageExit::LoadNextLevel, Delay, false);
@@ -53,5 +54,13 @@ void AStageExit::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor*
 
 void AStageExit::LoadNextLevel()
 {
-	UGameplayStatics::OpenLevelBySoftObjectPtr(this, NextLevel);
+	UIronMarchGameInstance* GameInstance = GetGameInstance<UIronMarchGameInstance>();
+	if (StoryAfter && GameInstance)
+	{
+		GameInstance->OpenFrontend(this); // the frontend shows the queued panels, then loads NextLevel
+	}
+	else
+	{
+		UGameplayStatics::OpenLevelBySoftObjectPtr(this, NextLevel);
+	}
 }

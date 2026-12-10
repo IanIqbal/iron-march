@@ -8,8 +8,12 @@
 
 class AKadeCharacter;
 class AWorkbench;
+class AIronMarchPlayerController;
 
-/** Placeholder HUD using Canvas drawing (no widgets). A proper UMG HUD comes in Week 3. */
+/**
+ * Everything on screen is drawn here with Canvas (no widgets): the gameplay HUD, the boss bar,
+ * and the menu screens the player controller has open (main menu, story panels, pause, game over).
+ */
 UCLASS()
 class PLATFORMERSHOOTER_API AIronMarchHUD : public AHUD
 {
@@ -22,7 +26,13 @@ public:
 	static void ShowToast(const UObject* WorldContext, const FString& Message, float Seconds = 2.f);
 
 private:
+	void DrawGameplay(const AKadeCharacter* Kade, bool bShowDeathText);
 	void DrawStatus(const AKadeCharacter* Kade);
+	void DrawBossBar();
+	void DrawMainMenu(const AIronMarchPlayerController* PC);
+	void DrawStory(const AIronMarchPlayerController* PC);
+	void DrawOverlayMenu(const AIronMarchPlayerController* PC, const FString& Heading, const FLinearColor& HeadingColor);
+	void DrawMenuOptions(const AIronMarchPlayerController* PC, float Top);
 	void DrawWorkbenchMenu(const AWorkbench* Bench);
 	void DrawCenteredText(const FString& Text, float Y, const FLinearColor& Color, float Scale);
 
