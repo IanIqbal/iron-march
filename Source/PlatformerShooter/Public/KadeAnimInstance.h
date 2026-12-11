@@ -49,13 +49,19 @@ struct FKadeAnimSet
  * Evaluate builds the pose from that copy.
  *
  * The pose is built in layers, like an Anim Blueprint would:
- *   1. Locomotion: idle blended with jog forward / jog backward by speed.
+ *   1. Locomotion: idle blended with jog forward / jog backward by speed. While moving, the arms keep
+ *      the idle clip's aiming pose (the jog clips swing them), so the rifle stays held firmly.
  *   2. Crouch: hips lowered, legs bent with two-bone IK so the feet stay planted.
  *   3. Air: jump start / fall loop, and a short landing dip.
- *   4. Reload: upper body (spine and up) only.
- *   5. Throw (Grenadier): full body, faded in and out.
+ *   4. Reload: arms only, added on top as motion (how the clip moves away from its first frame), so the
+ *      shoulders and torso stay where the locomotion has them.
+ *   5. Throw: upper body for Kade (he can throw on the run), full body for the Grenadier.
  *   6. Aim offset: tilts the arms and spine to point the rifle up or down.
- *   Death replaces everything.
+ *   7. Turn toward the camera while running or jumping (those clips hold the torso square to the side): partly at the hips, the
+ *      rest at the waist; the head keeps looking ahead.
+ *   8. Mirror when facing left. The rifle clips are right-handed, so a plain 180-degree turn would show the
+ *      camera his back; mirrored, facing left looks exactly like facing right flipped.
+ *   Death replaces layers 1-7 (and is mirrored too).
  */
 struct FKadeAnimProxy : public FAnimInstanceProxy
 {
@@ -74,7 +80,20 @@ private:
 
 	void ApplyCrouch(FPoseContext& Output) const;
 	void ApplyAimOffset(FPoseContext& Output) const;
+
+	/** Turns the body toward the camera by Degrees: HipShare of it at the hips, the rest at the waist.
+	 *  The head turns back to look ahead. */
+	static void ApplyRunTurn(FPoseContext& Output, float Degrees, float HipShare);
+
+	/** Flips the pose left/right (across the mesh's sideways X axis), swapping left and right bones. */
+	void ApplyMirror(FPoseContext& Output);
+
+	/** For each bone, the compact index of its left/right partner (itself if it has none). Built from bone names. */
+	TArray<int32> MirrorPartner;
 	TArray<bool> MakeUpperBodyMask(const FPoseContext& Pose) const;
+
+	/** True for the given bones and everything below them in the hierarchy. */
+	static TArray<bool> MakeMask(const FPoseContext& Pose, std::initializer_list<FName> Roots);
 
 	// Copied from Kade each frame.
 	FKadeAnimSet Anims;
@@ -99,6 +118,10 @@ private:
 	float CrouchWeight = 0.f;
 	float ReloadWeight = 0.f;
 	float ThrowWeight = 0.f;
+	bool bThrowUpperBodyOnly = false;
+	bool bMirror = false;          // facing left
+	float RunTurnDegrees = 0.f;    // toward the camera while running
+	float RunTurnHipShare = 0.f;   // how much of it the hips do
 	float AimPitch = 0.f;       // -1 = straight down, +1 = straight up
 
 	bool bWasInAir = false;

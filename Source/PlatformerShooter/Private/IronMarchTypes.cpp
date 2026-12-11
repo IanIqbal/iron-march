@@ -3,12 +3,21 @@
 #include "IronMarchTypes.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "GameFramework/Actor.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
+
+FName IronMarch::HandBone(const AActor* Character, bool bRightHand)
+{
+	static const FName Right(TEXT("hand_r"));
+	static const FName Left(TEXT("hand_l"));
+	const bool bMirrored = Character && Character->GetActorForwardVector().X < 0.f; // facing left
+	return (bRightHand != bMirrored) ? Right : Left;
+}
 
 FVector IronMarch::SnapToEightWay(const FVector& Direction)
 {

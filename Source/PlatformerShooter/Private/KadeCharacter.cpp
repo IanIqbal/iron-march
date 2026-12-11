@@ -35,7 +35,10 @@ namespace
 	constexpr float CrouchedHalfHeight = 48.f;
 
 	// The bone the gun is held by (UE5 mannequin).
-	const FName KadeGunHandBone(TEXT("hand_r"));
+
+	// Throw clip fades (real seconds): quick in, a little softer out.
+	constexpr float KadeThrowFadeIn = 0.06f;
+	constexpr float KadeThrowFadeOut = 0.15f;
 
 	const TCHAR* const MannequinAnims = TEXT("/Game/Characters/Mannequins/Anims/");
 
@@ -334,11 +337,30 @@ void AKadeCharacter::OnCrouchReleased()
 
 void AKadeCharacter::OnGrenadePressed()
 {
-	if (IsDead() || ActiveWorkbench.IsValid() || Grenades <= 0 || GrenadeCooldown > 0.f)
+	if (IsDead() || ActiveWorkbench.IsValid() || Grenades <= 0 || GrenadeCooldown > 0.f || bThrowing)
 	{
 		return;
 	}
 
+	--Grenades;
+	GrenadeCooldown = ThrowCooldown;
+
+	// No throw clip set (BP_Kade Animations.Throw): throw instantly, as before.
+	if (!Animations.Throw)
+	{
+		ReleaseGrenade();
+		return;
+	}
+
+	// Play the throw on the upper body; the grenade leaves the hand ThrowWindup seconds from now (UpdateThrow).
+	bThrowing = true;
+	bGrenadeReleased = false;
+	ThrowElapsed = 0.f;
+	ThrowRate = (ThrowClipRelease - ThrowClipStart) / FMath::Max(ThrowWindup, 0.05f);
+}
+
+void AKadeCharacter::ReleaseGrenade()
+{
 	// Lob it upward along the aim, unless aiming down (then just drop it).
 	FVector ThrowDirection = AimDirection;
 	if (ThrowDirection.Z > -0.5f)
@@ -348,9 +370,42 @@ void AKadeCharacter::OnGrenadePressed()
 	// Add some of Kade's running speed so grenades don't feel slow when thrown on the move.
 	const FVector Velocity = ThrowDirection * ThrowSpeed + FVector(GetVelocity().X * 0.5f, 0.f, 0.f);
 
-	AIronGrenade::Throw(this, GetMuzzleLocation(), Velocity, GrenadeClass);
-	--Grenades;
-	GrenadeCooldown = ThrowCooldown;
+	// From the throwing hand when there's a throw animation, otherwise from the gun.
+	const FName ThrowHand = IronMarch::HandBone(this, true);
+	const bool bFromHand = bThrowing && GetMesh()->DoesSocketExist(ThrowHand);
+	const FVector Start = bFromHand ? GetMesh()->GetSocketLocation(ThrowHand) : GetMuzzleLocation();
+	AIronGrenade::Throw(this, Start, Velocity, GrenadeClass);
+}
+
+void AKadeCharacter::UpdateThrow(float DeltaSeconds)
+{
+	if (!bThrowing)
+	{
+		return;
+	}
+	ThrowElapsed += DeltaSeconds;
+	const float ClipTime = ThrowClipStart + ThrowElapsed * ThrowRate;
+	if (!bGrenadeReleased && ClipTime >= ThrowClipRelease)
+	{
+		bGrenadeReleased = true;
+		ReleaseGrenade();
+	}
+	if (ClipTime >= ThrowClipEnd)
+	{
+		bThrowing = false;
+	}
+}
+
+void AKadeCharacter::GetThrowPose(float& OutClipTime, float& OutWeight) const
+{
+	OutClipTime = ThrowClipStart + ThrowElapsed * ThrowRate;
+	OutWeight = 0.f;
+	if (bThrowing)
+	{
+		const float In = FMath::Clamp(ThrowElapsed / KadeThrowFadeIn, 0.f, 1.f);
+		const float Out = FMath::Clamp((ThrowClipEnd - OutClipTime) / (KadeThrowFadeOut * ThrowRate), 0.f, 1.f);
+		OutWeight = In * Out;
+	}
 }
 
 // =============================================================================
@@ -386,7 +441,8 @@ void AKadeCharacter::Tick(float DeltaSeconds)
 	UpdateMovement();
 	ApplyArenaLimits();
 	UpdateBodyPose();
-	Weapon->UpdateFiring(DeltaSeconds, bWantsToFire, GetMuzzleLocation(), AimDirection);
+	UpdateThrow(DeltaSeconds);
+	Weapon->UpdateFiring(DeltaSeconds, bWantsToFire && !bThrowing, GetMuzzleLocation(), AimDirection); // no shooting mid-throw
 	GrenadeCooldown = FMath::Max(GrenadeCooldown - DeltaSeconds, 0.f);
 }
 
@@ -462,9 +518,21 @@ void AKadeCharacter::UpdateBodyPose()
 {
 	// The mannequin animates itself (UKadeAnimInstance). Keep the gun in his right hand;
 	// its rotation still comes from the aim direction, so shots always go exactly where you aim.
-	if (GetMesh()->DoesSocketExist(KadeGunHandBone))
+	USkeletalMeshComponent* Body = GetMesh();
+	const FName GunHand = IronMarch::HandBone(this, true);
+	const FName OffHand = IronMarch::HandBone(this, false); // holds the rifle while the right hand throws
+	if (Body->DoesSocketExist(GunHand))
 	{
-		AimPivot->SetWorldLocation(GetMesh()->GetSocketLocation(KadeGunHandBone));
+		FVector GripLocation = Body->GetSocketLocation(GunHand);
+
+		// While the right hand throws, the rifle moves to the left hand (blended, so it doesn't pop).
+		float ClipTime = 0.f, ThrowWeight = 0.f;
+		GetThrowPose(ClipTime, ThrowWeight);
+		if (ThrowWeight > 0.f && Body->DoesSocketExist(OffHand))
+		{
+			GripLocation = FMath::Lerp(GripLocation, Body->GetSocketLocation(OffHand), ThrowWeight);
+		}
+		AimPivot->SetWorldLocation(GripLocation);
 	}
 }
 

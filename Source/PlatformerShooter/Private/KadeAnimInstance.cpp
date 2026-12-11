@@ -32,6 +32,9 @@ namespace
 	// UE5 mannequin bone names.
 	const FName PelvisBone(TEXT("pelvis"));
 	const FName UpperBodyRootBone(TEXT("spine_01"));
+	const FName LeftArmRootBone(TEXT("clavicle_l"));
+	const FName RightArmRootBone(TEXT("clavicle_r"));
+	const FName HeadBone(TEXT("head"));
 	const FName LegBones[2][3] = {
 		{ TEXT("thigh_l"), TEXT("calf_l"), TEXT("foot_l") },
 		{ TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r") },
@@ -96,6 +99,10 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 		bIsDeadNow = Kade->IsDead();
 		bReloading = Kade->GetWeapon() && Kade->GetWeapon()->IsReloading();
 		AimDirection = Kade->GetAimDirection();
+		Kade->GetThrowPose(ThrowTime, ThrowWeight);
+		RunTurnDegrees = Kade->RunTurnTowardCamera;
+		RunTurnHipShare = Kade->RunTurnHipShare;
+		bThrowUpperBodyOnly = true; // Kade keeps running and jumping while he throws
 	}
 	else if (const AConscriptCharacter* Soldier = Cast<AConscriptCharacter>(Character))
 	{
@@ -103,6 +110,8 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 		bIsDeadNow = Soldier->IsDead();
 		AimDirection = Soldier->GetAimDirection(); // enemies never reload on screen
 		DeathPlayRate = Soldier->GetDeathPlayRate();
+		RunTurnDegrees = Soldier->RunTurnTowardCamera;
+		RunTurnHipShare = Soldier->RunTurnHipShare;
 
 		// The Grenadier runs its own throw clock, so the release frame lines up with the grenade spawning.
 		ThrowWeight = 0.f;
@@ -110,6 +119,7 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 		{
 			Grenadier->GetThrowPose(ThrowTime, ThrowWeight);
 		}
+		bThrowUpperBodyOnly = false; // the Grenadier stands still to throw
 	}
 	else
 	{
@@ -117,6 +127,9 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 	}
 
 	const float Dt = DeltaSeconds;
+
+	// Facing left = drawn mirrored (see the class comment). Same test as IronMarch::HandBone.
+	bMirror = Character->GetActorForwardVector().X < 0.f;
 
 	// --- Death: freeze everything else and play the fall once ---
 	if (bIsDeadNow)
@@ -198,6 +211,10 @@ bool FKadeAnimProxy::Evaluate(FPoseContext& Output)
 	if (bDead && Anims.Death)
 	{
 		Sample(Anims.Death, DeathTime, false, Output);
+		if (bMirror)
+		{
+			ApplyMirror(Output);
+		}
 		return true;
 	}
 
@@ -214,6 +231,16 @@ bool FKadeAnimProxy::Evaluate(FPoseContext& Output)
 		FPoseContext Jog(Output);
 		Sample(Anims.JogBackward, JogBackwardTime, true, Jog);
 		BlendInto(Output, Jog, JogBackwardWeight);
+	}
+
+	// Firm grip: the jog clips swing the arms, so while moving, take the arms (from the collarbones down) from
+	// the idle clip's aiming pose. The torso still bobs with the jog and carries the arms with it.
+	const float MovingWeight = FMath::Clamp(JogForwardWeight + JogBackwardWeight, 0.f, 1.f);
+	if (MovingWeight > KINDA_SMALL_NUMBER)
+	{
+		FPoseContext Hold(Output);
+		Sample(Anims.Idle, IdleTime, true, Hold);
+		BlendInto(Output, Hold, MovingWeight, MakeMask(Output, { LeftArmRootBone, RightArmRootBone }));
 	}
 
 	// 2. Crouch (there's no crouch clip in the mannequin pack, so it's made procedurally).
@@ -250,25 +277,177 @@ bool FKadeAnimProxy::Evaluate(FPoseContext& Output)
 		}
 	}
 
-	// 4. Reload on the upper body only, so the legs keep running.
+	// 4. Reload on the arms only, as added motion. Copying the clip's arms outright pulled the shoulders back
+	// (the clip was made for a torso turned ~30 degrees toward the camera). Instead, take how each arm bone
+	// moves away from the clip's first frame and add that to the arm as it is now.
 	if (Anims.Reload && ReloadWeight > KINDA_SMALL_NUMBER)
 	{
 		FPoseContext Reload(Output);
+		FPoseContext ReloadStart(Output);
 		Sample(Anims.Reload, ReloadTime, false, Reload);
-		BlendInto(Output, Reload, ReloadWeight, MakeUpperBodyMask(Output));
+		Sample(Anims.Reload, 0.f, false, ReloadStart);
+		const TArray<bool> Arms = MakeMask(Output, { LeftArmRootBone, RightArmRootBone });
+		for (const FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex())
+		{
+			if (!Arms[Bone.GetInt()])
+			{
+				continue;
+			}
+			const FTransform& Now = Reload.Pose[Bone];
+			const FTransform& Start = ReloadStart.Pose[Bone];
+			const FQuat DeltaRotation = FQuat::Slerp(FQuat::Identity, Now.GetRotation() * Start.GetRotation().Inverse(), ReloadWeight);
+			FTransform& Target = Output.Pose[Bone];
+			Target.SetRotation((DeltaRotation * Target.GetRotation()).GetNormalized());
+			Target.AddToTranslation((Now.GetTranslation() - Start.GetTranslation()) * ReloadWeight);
+		}
 	}
 
-	// 5. Grenade throw, whole body (the Grenadier stands still while throwing).
+	// 5. Grenade throw.
 	if (Anims.Throw && ThrowWeight > KINDA_SMALL_NUMBER)
 	{
 		FPoseContext Throw(Output);
 		Sample(Anims.Throw, ThrowTime, false, Throw);
-		BlendInto(Output, Throw, ThrowWeight);
+		BlendInto(Output, Throw, ThrowWeight, bThrowUpperBodyOnly ? MakeUpperBodyMask(Output) : TArray<bool>());
 	}
 
 	// 6. Point the rifle up/down.
 	ApplyAimOffset(Output);
+
+	// 7. Turn toward the camera while running or in the air: the jog and jump clips both hold the chest square
+	// to the side (the idle stance is already open to the camera, so it needs no turn).
+	const float TurnWeight = FMath::Max(MovingWeight, AirWeight);
+	if (RunTurnDegrees != 0.f && TurnWeight > KINDA_SMALL_NUMBER)
+	{
+		ApplyRunTurn(Output, RunTurnDegrees * TurnWeight, RunTurnHipShare);
+	}
+
+	// 8. Facing left: mirror.
+	if (bMirror)
+	{
+		ApplyMirror(Output);
+	}
 	return true;
+}
+
+namespace
+{
+	/** "thigh_l" -> "thigh_r", "LeftArm" -> "RightArm"; names without a side come back unchanged. */
+	FString MirrorBoneName(const FString& Name)
+	{
+		if (Name.EndsWith(TEXT("_l"))) { return Name.LeftChop(2) + TEXT("_r"); }
+		if (Name.EndsWith(TEXT("_r"))) { return Name.LeftChop(2) + TEXT("_l"); }
+		if (Name.EndsWith(TEXT("_L"))) { return Name.LeftChop(2) + TEXT("_R"); }
+		if (Name.EndsWith(TEXT("_R"))) { return Name.LeftChop(2) + TEXT("_L"); }
+		if (Name.Contains(TEXT("Left")))  { return Name.Replace(TEXT("Left"), TEXT("Right")); }
+		if (Name.Contains(TEXT("Right"))) { return Name.Replace(TEXT("Right"), TEXT("Left")); }
+		return Name;
+	}
+
+	/** Reflects a rotation across the plane X = 0 (the mesh's sideways axis). */
+	FQuat MirrorAcrossX(const FQuat& Q)
+	{
+		return FQuat(Q.X, -Q.Y, -Q.Z, Q.W);
+	}
+}
+
+void FKadeAnimProxy::ApplyRunTurn(FPoseContext& Output, float Degrees, float HipShare)
+{
+	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
+	const FCompactPoseBoneIndex Hips = FindBone(Bones, PelvisBone);
+	const FCompactPoseBoneIndex Waist = FindBone(Bones, UpperBodyRootBone);
+	const FCompactPoseBoneIndex Head = FindBone(Bones, HeadBone);
+	if (!Hips.IsValid() || !Waist.IsValid())
+	{
+		return;
+	}
+
+	FCSPose<FCompactPose> Pose;
+	Pose.InitPose(Output.Pose);
+	const FQuat HeadBefore = Head.IsValid() ? Pose.GetComponentSpaceTransform(Head).GetRotation() : FQuat::Identity;
+
+	// Turns a bone about the mesh's up axis, pivoting on the bone itself (its children follow).
+	auto TurnBone = [&Pose](FCompactPoseBoneIndex Bone, float TurnDegrees)
+	{
+		FTransform Transform = Pose.GetComponentSpaceTransform(Bone);
+		Transform.SetRotation(FQuat(FVector::UpVector, FMath::DegreesToRadians(TurnDegrees)) * Transform.GetRotation());
+		TArray<FBoneTransform> Changed = { FBoneTransform(Bone, Transform) };
+		Pose.SafeSetCSBoneTransforms(Changed);
+	};
+
+	// Hips first (the legs and everything above follow), then the waist twists the rest of the way.
+	const float HipDegrees = Degrees * FMath::Clamp(HipShare, 0.f, 1.f);
+	TurnBone(Hips, HipDegrees);
+	TurnBone(Waist, Degrees - HipDegrees);
+	TArray<FBoneTransform> Changed;
+
+	// The head goes along with the shoulders but keeps its old facing, so he still looks where he runs.
+	if (Head.IsValid())
+	{
+		FTransform HeadTransform = Pose.GetComponentSpaceTransform(Head);
+		HeadTransform.SetRotation(HeadBefore);
+		Changed = { FBoneTransform(Head, HeadTransform) };
+		Pose.SafeSetCSBoneTransforms(Changed);
+	}
+	FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(Pose), Output.Pose);
+}
+
+void FKadeAnimProxy::ApplyMirror(FPoseContext& Output)
+{
+	FCompactPose& Pose = Output.Pose;
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const int32 NumBones = Pose.GetNumBones();
+
+	// Pair up left/right bones by name (once per skeleton/LOD), so any humanoid skeleton works.
+	if (MirrorPartner.Num() != NumBones)
+	{
+		const FReferenceSkeleton& RefSkeleton = Bones.GetReferenceSkeleton();
+		TMap<FName, int32> IndexByName;
+		for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
+		{
+			IndexByName.Add(RefSkeleton.GetBoneName(Bones.MakeMeshPoseIndex(Bone).GetInt()), Bone.GetInt());
+		}
+		MirrorPartner.SetNum(NumBones);
+		for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
+		{
+			const FName Name = RefSkeleton.GetBoneName(Bones.MakeMeshPoseIndex(Bone).GetInt());
+			const int32* Partner = IndexByName.Find(FName(*MirrorBoneName(Name.ToString())));
+			MirrorPartner[Bone.GetInt()] = Partner ? *Partner : Bone.GetInt();
+		}
+	}
+
+	// Work in component (mesh) space: current pose and reference pose.
+	FCSPose<FCompactPose> Current;
+	Current.InitPose(Pose);
+	FCompactPose RefPose;
+	RefPose.SetBoneContainer(&Bones);
+	RefPose.ResetToRefPose();
+	FCSPose<FCompactPose> Reference;
+	Reference.InitPose(RefPose);
+
+	// Each bone takes its partner's transform reflected across X. Left and right bones have mirrored axes, so the
+	// rotation is corrected by how the two bones differ in the reference pose.
+	TArray<FTransform> Mirrored;
+	Mirrored.SetNum(NumBones);
+	for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
+	{
+		const FCompactPoseBoneIndex Partner(MirrorPartner[Bone.GetInt()]);
+		const FTransform& Source = Current.GetComponentSpaceTransform(Partner);
+		const FQuat RefSource = Reference.GetComponentSpaceTransform(Partner).GetRotation();
+		const FQuat RefTarget = Reference.GetComponentSpaceTransform(Bone).GetRotation();
+
+		const FQuat Rotation = MirrorAcrossX(Source.GetRotation()) * (MirrorAcrossX(RefSource).Inverse() * RefTarget);
+		FVector Location = Source.GetTranslation();
+		Location.X = -Location.X;
+		Mirrored[Bone.GetInt()] = FTransform(Rotation.GetNormalized(), Location, Source.GetScale3D());
+	}
+
+	// Back to local space (each bone relative to its parent).
+	for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
+	{
+		const FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone);
+		Pose[Bone] = Parent.IsValid() ? Mirrored[Bone.GetInt()].GetRelativeTransform(Mirrored[Parent.GetInt()]) : Mirrored[Bone.GetInt()];
+		Pose[Bone].NormalizeRotation();
+	}
 }
 
 void FKadeAnimProxy::Sample(const UAnimSequence* Anim, float Time, bool bLoop, FPoseContext& Out)
@@ -290,6 +469,26 @@ void FKadeAnimProxy::BlendInto(FPoseContext& Out, const FPoseContext& Other, flo
 			Out.Pose[Bone].BlendWith(Other.Pose[Bone], Weight);
 		}
 	}
+}
+
+TArray<bool> FKadeAnimProxy::MakeMask(const FPoseContext& Pose, std::initializer_list<FName> Roots)
+{
+	const FBoneContainer& Bones = Pose.Pose.GetBoneContainer();
+	TArray<FCompactPoseBoneIndex> RootIndices;
+	for (const FName Root : Roots)
+	{
+		RootIndices.Add(FindBone(Bones, Root));
+	}
+
+	// Parents always come before children in a compact pose, so one pass is enough.
+	TArray<bool> Mask;
+	Mask.SetNumZeroed(Pose.Pose.GetNumBones());
+	for (const FCompactPoseBoneIndex Bone : Pose.Pose.ForEachBoneIndex())
+	{
+		const FCompactPoseBoneIndex Parent = Bones.GetParentBoneIndex(Bone);
+		Mask[Bone.GetInt()] = RootIndices.Contains(Bone) || (Parent.IsValid() && Mask[Parent.GetInt()]);
+	}
+	return Mask;
 }
 
 TArray<bool> FKadeAnimProxy::MakeUpperBodyMask(const FPoseContext& Pose) const
@@ -386,8 +585,9 @@ void FKadeAnimProxy::ApplyAimOffset(FPoseContext& Output) const
 		BlendInto(Additive, Tilted, Alpha);
 	}
 
-	// While reloading or throwing the clip owns the arms, so fade the aim tilt out.
+	// While throwing the clip owns the upper body, so fade the aim tilt out. (The reload is added on top of the
+	// arms, so the aim stays on: fading it used to turn the body slightly during every reload.)
 	FAnimationPoseData Base(Output);
 	FAnimationPoseData Offset(Additive);
-	FAnimationRuntime::AccumulateMeshSpaceRotationAdditiveToLocalPose(Base, Offset, (1.f - ReloadWeight) * (1.f - ThrowWeight));
+	FAnimationRuntime::AccumulateMeshSpaceRotationAdditiveToLocalPose(Base, Offset, 1.f - ThrowWeight);
 }
