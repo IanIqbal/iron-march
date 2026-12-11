@@ -18,8 +18,6 @@
 namespace
 {
 	// Names are unique to this file: unity builds merge .cpp files, and ConscriptCharacter.cpp has its own.
-	const FName GrenadierRightHand(TEXT("hand_r"));
-	const FName GrenadierLeftHand(TEXT("hand_l"));
 	const FLinearColor GrenadierWarningRed(1.f, 0.f, 0.f);
 
 	// How quickly the throw clip fades in at the start and out at the end (seconds).
@@ -52,7 +50,7 @@ AGrenadierCharacter::AGrenadierCharacter()
 
 	// Held in the right hand while winding up; hidden until the warning starts. Placed in OnConstruction.
 	HeldGrenade = IronMarch::CreateShape(this, TEXT("HeldGrenade"), EIronShape::Sphere, GetMesh(), HeldGrenadeOffset, FVector(HeldGrenadeSize));
-	HeldGrenade->SetupAttachment(GetMesh(), GrenadierRightHand);
+	HeldGrenade->SetupAttachment(GetMesh(), TEXT("hand_r"));
 	HeldGrenade->SetVisibility(false);
 
 	GrenadeClass = AIronGrenade::StaticClass();
@@ -64,7 +62,7 @@ void AGrenadierCharacter::OnConstruction(const FTransform& Transform)
 
 	// Set here rather than only in the constructor, so an old value saved in a Blueprint or level can't
 	// leave the grenade off his hand.
-	HeldGrenade->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, GrenadierRightHand);
+	HeldGrenade->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, IronMarch::HandBone(this, true));
 	HeldGrenade->SetRelativeLocation(HeldGrenadeOffset);
 	HeldGrenade->SetRelativeScale3D(FVector(HeldGrenadeSize));
 	HeldGrenade->SetVisibility(bTelegraphOn && IsGrenadeTurn());
@@ -75,6 +73,13 @@ void AGrenadierCharacter::OnConstruction(const FTransform& Transform)
 void AGrenadierCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds); // puts the gun in the right hand
+
+	// Facing left he's drawn mirrored, so his throwing hand is the other hand bone: keep the grenade on it.
+	const FName ThrowHand = IronMarch::HandBone(this, true);
+	if (HeldGrenade->GetAttachSocketName() != ThrowHand)
+	{
+		HeldGrenade->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepRelativeTransform, ThrowHand);
+	}
 
 	if (!bThrowPlaying || IsDead())
 	{
@@ -93,10 +98,12 @@ void AGrenadierCharacter::Tick(float DeltaSeconds)
 
 	// The right hand is busy with the grenade, so the rifle moves to the left hand (which stays forward in the clip).
 	USkeletalMeshComponent* Body = GetMesh();
-	if (Body->DoesSocketExist(GrenadierRightHand) && Body->DoesSocketExist(GrenadierLeftHand))
+	const FName RightHand = IronMarch::HandBone(this, true);
+	const FName LeftHand = IronMarch::HandBone(this, false);
+	if (Body->DoesSocketExist(RightHand) && Body->DoesSocketExist(LeftHand))
 	{
-		const FVector Right = Body->GetSocketLocation(GrenadierRightHand);
-		const FVector Left = Body->GetSocketLocation(GrenadierLeftHand);
+		const FVector Right = Body->GetSocketLocation(RightHand);
+		const FVector Left = Body->GetSocketLocation(LeftHand);
 		AimPivot->SetWorldLocation(FMath::Lerp(Right, Left, Weight));
 	}
 }

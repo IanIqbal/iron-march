@@ -54,4 +54,10 @@ namespace IronMarch
 	 */
 	PLATFORMERSHOOTER_API bool SpawnMuzzleFlash(const UObject* WorldContext, UNiagaraSystem* System,
 		const FVector& Location, const FVector& Direction, float Scale = 1.f);
+
+	/**
+	 * The bone of a character's right (or left) hand as it appears on screen. Characters facing left are drawn
+	 * mirrored (see UKadeAnimInstance), so there the hand holding the rifle is the "hand_l" bone.
+	 */
+	PLATFORMERSHOOTER_API FName HandBone(const AActor* Character, bool bRightHand);
 }

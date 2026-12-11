@@ -25,7 +25,6 @@ namespace
 	const FLinearColor WarningRed(1.f, 0.f, 0.f);
 
 	// UE5 mannequin bones and material parameters.
-	const FName SoldierHandBone(TEXT("hand_r"));
 	const FName SoldierHeadBone(TEXT("head"));
 	const FName MannequinTintParam(TEXT("Paint Tint"));
 	const FName MannequinLogoParam(TEXT("LogoTint"));
@@ -172,9 +171,10 @@ void AConscriptCharacter::Tick(float DeltaSeconds)
 
 	// Keep the gun in the right hand (kneeling is done by the animation). Its rotation still comes
 	// from the aim direction, so shots go exactly where the AI aims.
-	if (GetMesh()->DoesSocketExist(SoldierHandBone))
+	const FName GunHand = IronMarch::HandBone(this, true);
+	if (GetMesh()->DoesSocketExist(GunHand))
 	{
-		AimPivot->SetWorldLocation(GetMesh()->GetSocketLocation(SoldierHandBone));
+		AimPivot->SetWorldLocation(GetMesh()->GetSocketLocation(GunHand));
 	}
 }
 

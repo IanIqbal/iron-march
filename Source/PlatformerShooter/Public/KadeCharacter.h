@@ -48,6 +48,9 @@ public:
 	FVector GetMuzzleLocation() const;
 	const FKadeAnimSet& GetAnimations() const { return Animations; }
 
+	/** For the animation: where the grenade throw clip is (seconds) and how strongly it shows (0..1). */
+	void GetThrowPose(float& OutClipTime, float& OutWeight) const;
+
 	// --- Scrap, guns and mods (pickups and the workbench call these) --------
 	void AddScrap(int32 Amount);
 	bool SpendScrap(int32 Amount); // false (and nothing spent) if Kade can't afford it
@@ -114,11 +117,34 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	float ThrowCooldown = 0.6f;
 
+	/** Seconds from pressing grenade to the grenade leaving his hand (the throw clip is sped up to fit). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades", meta = (ClampMin = "0.05"))
+	float ThrowWindup = 0.2f;
+
+	/** Part of the throw clip (Animations.Throw, set in BP_Kade) to play, in clip seconds: start of the
+	 *  wind-up, the moment the hand lets go, and the end of the follow-through. Same clip as the Grenadier. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
+	float ThrowClipStart = 1.3f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
+	float ThrowClipRelease = 1.85f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
+	float ThrowClipEnd = 2.8f;
+
 	/** Which grenade class Kade throws (set to BP_IronGrenade in BP_Kade). */
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Grenades")
 	TSubclassOf<AIronGrenade> GrenadeClass;
 
 	// --- Animation --------------------------------------------------------
+	/** While running or jumping, Kade's body turns this many degrees toward the camera, so you see his front instead of his back. */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation", meta = (ClampMin = "-60", ClampMax = "60"))
+	float RunTurnTowardCamera = 30.f;
+
+	/** Part of that turn done by the hips (0 = only the waist twists, 1 = the whole body turns from the hips). */
+	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation", meta = (ClampMin = "0", ClampMax = "1"))
+	float RunTurnHipShare = 0.4f;
+
 	/** Clips for UKadeAnimInstance. Default to the UE5 mannequin rifle set in /Game/Characters/Mannequins. */
 	UPROPERTY(EditDefaultsOnly, Category = "Iron March|Animation")
 	FKadeAnimSet Animations;
@@ -180,6 +206,12 @@ private:
 	void OnFirePressed();
 	void OnFireReleased();
 	void OnGrenadePressed();
+
+	/** Spawns the grenade (at the release moment of the throw animation). */
+	void ReleaseGrenade();
+
+	/** Advances the throw animation and releases the grenade on time. */
+	void UpdateThrow(float DeltaSeconds);
 	void OnReloadPressed();
 	void OnAimLockPressed();
 	void OnAimLockReleased();
@@ -250,6 +282,12 @@ private:
 	bool bCrouchHeld = false;
 	bool bAimLocked = false;
 	float GrenadeCooldown = 0.f;
+
+	// Grenade throw animation clock.
+	bool bThrowing = false;
+	bool bGrenadeReleased = false;
+	float ThrowElapsed = 0.f;
+	float ThrowRate = 1.f;
 	float TimeSinceDeath = 0.f;
 	bool bIsRagdoll = false;
 	int32 Grenades = 0;

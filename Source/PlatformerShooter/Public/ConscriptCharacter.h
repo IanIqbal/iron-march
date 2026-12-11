@@ -120,6 +120,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FLinearColor BeretColor = FLinearColor(0.55f, 0.06f, 0.04f);
 
+	/** While running or jumping, the body turns this many degrees toward the camera, so you see his front instead of his back. */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look", meta = (ClampMin = "-60", ClampMax = "60"))
+	float RunTurnTowardCamera = 30.f;
+
+	/** Part of that turn done by the hips (0 = only the waist twists, 1 = the whole body turns from the hips). */
+	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look", meta = (ClampMin = "0", ClampMax = "1"))
+	float RunTurnHipShare = 0.4f;
+
 	/** Animation clips (default: the mannequin rifle set, like Kade). */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|Look")
 	FKadeAnimSet Animations;
