@@ -5,6 +5,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/ProjectileMovementComponent.h"
@@ -13,6 +14,10 @@
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
+#include "UObject/ConstructorHelpers.h"
 
 AIronProjectile::AIronProjectile()
 {
@@ -47,6 +52,10 @@ AIronProjectile::AIronProjectile()
 	Movement->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));
 
 	ImpactEffectClass = AIronExplosion::StaticClass();
+
+	// Blood splats for hits on soldiers. Our copy plays once; the Vefects original loops forever.
+	static ConstructorHelpers::FObjectFinder<UNiagaraSystem> BloodFinder(TEXT("/Game/IronMarch/VFX/NS_IronBloodHit.NS_IronBloodHit"));
+	BloodSplatEffect = BloodFinder.Object;
 }
 
 AIronProjectile* AIronProjectile::Fire(APawn* Shooter, const FVector& Location, const FVector& Direction,
@@ -124,6 +133,13 @@ void AIronProjectile::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AA
 	}
 
 	UGameplayStatics::ApplyDamage(OtherActor, Damage, GetInstigatorController(), this, UDamageType::StaticClass());
+
+	// Soldiers (Kade, Conscripts, Snipers, Grenadiers) are Characters and bleed onto nearby surfaces.
+	// The tank, its weak points and barrels are not. Rockets skip this: their explosion is the effect.
+	if (OtherActor->IsA<ACharacter>() && ExplosionRadius <= 0.f)
+	{
+		SplatterBlood(GetActorLocation(), OtherActor);
+	}
 	Impact(GetActorLocation(), 25.f, Color);
 }
 
@@ -138,6 +154,63 @@ void AIronProjectile::MakeExplosive(float InExplosionDamage, float InExplosionRa
 	ExplosionDamage = InExplosionDamage;
 	ExplosionRadius = InExplosionRadius;
 	ExplosionClass = InExplosionClass;
+}
+
+void AIronProjectile::SplatterBlood(const FVector& WoundLocation, AActor* Victim)
+{
+	UWorld* World = GetWorld();
+	if (!BloodSplatEffect || !World)
+	{
+		return;
+	}
+
+	// Three places blood can land: the floor under the soldier, the backdrop wall behind them
+	// (the camera sits on +Y, so "behind" is -Y), and whatever wall the bullet was heading for.
+	const FVector BulletDirection = GetVelocity().GetSafeNormal();
+	const FVector Directions[] = { FVector::DownVector, FVector(0.f, -1.f, 0.f), BulletDirection };
+
+	// Only level geometry counts as a surface, never other soldiers, the bullet or the victim.
+	FCollisionObjectQueryParams SurfaceTypes(ECC_WorldStatic);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(IronBloodSplat), false, this);
+	Params.AddIgnoredActor(Victim);
+
+	for (const FVector& Direction : Directions)
+	{
+		if (Direction.IsNearlyZero())
+		{
+			continue; // the bullet had stopped, so it has no "ahead"
+		}
+
+		FHitResult Surface;
+		if (!World->LineTraceSingleByObjectType(Surface, WoundLocation, WoundLocation + Direction * BloodSplatReach, SurfaceTypes, Params))
+		{
+			continue;
+		}
+
+		// Ground (normal pointing mostly up) gets the bigger, heavier splatter; walls get the normal amount.
+		const bool bIsFloor = Surface.ImpactNormal.Z > 0.7f;
+		const FIntPoint SplatCount = bIsFloor ? BloodFloorSplats : BloodWallSplats;
+		const float Scale = BloodSplatScale * (bIsFloor ? BloodFloorScaleMultiplier : 1.f);
+
+		// The splat is authored lying on a floor (its up axis is the surface normal), so pointing its Z along
+		// the hit normal lays it flat on any surface. Lift it 1 cm so it doesn't flicker inside the surface.
+		// Spawned inactive so the settings below are in place before the burst fires.
+		const FRotator OnSurface = FRotationMatrix::MakeFromZ(Surface.ImpactNormal).Rotator();
+		UNiagaraComponent* Splat = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BloodSplatEffect,
+			Surface.ImpactPoint + Surface.ImpactNormal, OnSurface, FVector(Scale), true, false, ENCPoolMethod::AutoRelease);
+		if (!Splat)
+		{
+			continue;
+		}
+
+		// These are the effect's own "User." parameters. Pooled components keep old values, so set all of them every time.
+		Splat->SetVariableInt(TEXT("User.Spawn Burst Min"), SplatCount.X);
+		Splat->SetVariableInt(TEXT("User.Spawn Burst Max"), SplatCount.Y);
+		Splat->SetVariableFloat(TEXT("User.Lifetime Min"), BloodSplatLifetime);
+		Splat->SetVariableFloat(TEXT("User.Lifetime Max"), BloodSplatLifetime);
+		Splat->SetVariableFloat(TEXT("User.Lifetime Multiply"), 1.f); // so the lifetime above is plain seconds
+		Splat->Activate(true);
+	}
 }
 
 void AIronProjectile::Impact(const FVector& Location, float FlashSize, const FLinearColor& FlashColor)

@@ -11,6 +11,7 @@ class USphereComponent;
 class UStaticMeshComponent;
 class UProjectileMovementComponent;
 class AIronExplosion;
+class UNiagaraSystem;
 
 /**
  * A fast, visible bullet (not an instant hitscan), so players can see and dodge enemy fire.
@@ -39,6 +40,35 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	TSubclassOf<AIronExplosion> ImpactEffectClass;
 
+	/** Blood splat stuck onto nearby walls and floors when the bullet hits a soldier (Kade or an enemy).
+	 *  Default: NS_IronBloodHit, a play-once copy of the Vefects floor splat. Null = no blood. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	TObjectPtr<UNiagaraSystem> BloodSplatEffect;
+
+	/** Size of each splat on walls (1 = as authored, roughly 70 cm across). */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	float BloodSplatScale = 0.8f;
+
+	/** Splats per hit on a wall, picked at random between Min and Max. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	FIntPoint BloodWallSplats = FIntPoint(3, 5);
+
+	/** The floor is seen almost edge-on by the side camera, so it gets more and bigger splats to still read. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	FIntPoint BloodFloorSplats = FIntPoint(7, 10);
+
+	/** Floor splat size as a multiple of BloodSplatScale. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	float BloodFloorScaleMultiplier = 1.5f;
+
+	/** Seconds a splat stays on a surface before it fades away. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	float BloodSplatLifetime = 30.f;
+
+	/** How far (cm) from the wound we look for a surface to splatter. Further surfaces stay clean. */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Blood")
+	float BloodSplatReach = 400.f;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -63,6 +93,9 @@ private:
 
 	/** Explodes if this is a rocket, then removes the bullet. */
 	void Impact(const FVector& Location, float FlashSize, const FLinearColor& FlashColor);
+
+	/** Paints blood on the floor below, the wall behind and the wall ahead of a wounded soldier. */
+	void SplatterBlood(const FVector& WoundLocation, AActor* Victim);
 
 	EIronTeam Team = EIronTeam::Neutral;
 	float Damage = 10.f;
