@@ -225,6 +225,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|AI")
 	float PreferredRangeMax = 1000.f;
 
+	/** Placed guards: stand still (doing nothing) until Kade is this close along X, then fight.
+	 *  0 = always awake (wave enemies). Set it on enemies placed in the level so they don't march off at level start. */
+	UPROPERTY(EditAnywhere, Category = "Conscript|AI", meta = (ClampMin = "0"))
+	float WaitForPlayerDistance = 0.f;
+
 	/** Never walks; stays where it was placed (Snipers on rooftops). */
 	UPROPERTY(EditAnywhere, Category = "Conscript|AI")
 	bool bHoldsPosition = false;

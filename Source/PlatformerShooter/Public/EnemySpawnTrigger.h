@@ -8,6 +8,7 @@
 
 class UBoxComponent;
 class AConscriptCharacter;
+class AEnemyBarracks;
 
 /**
  * Place it in the level, move the diamond-shaped spawn point widgets (usually just off-screen),
@@ -48,6 +49,20 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Wave", meta = (MakeEditWidget = true))
 	TArray<FVector> SpawnPoints;
 
+	/** Optional: enemies march out of these barracks (taking turns) instead of appearing at the Spawn Points.
+	 *  The wave then starts when Kade comes near a barracks (its Activation Distance), not at this box;
+	 *  the box only engages the lock zone. Doors open and lamps flash before the first one comes out. */
+	UPROPERTY(EditInstanceOnly, Category = "Wave")
+	TArray<TObjectPtr<AEnemyBarracks>> SpawnFrom;
+
+	/** Enemies already standing in the level (guards) that also count for the lock zone:
+	 *  the arena stays locked until these are dead too. */
+	UPROPERTY(EditInstanceOnly, Category = "Lock Zone")
+	TArray<TObjectPtr<AConscriptCharacter>> PlacedEnemies;
+
+	/** Starts spawning this wave (once). Called by the box, or by a barracks when Kade comes near. */
+	void StartWave();
+
 	// --- Lock zone ------------------------------------------------------------
 	UPROPERTY(EditAnywhere, Category = "Lock Zone")
 	bool bLockArena = false;
@@ -78,7 +93,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Wave")
 	TObjectPtr<UBoxComponent> Trigger;
 
-	bool bTriggered = false;
+	bool bWaveStarted = false;
+	bool bLockEngaged = false;
 	int32 SpawnedCount = 0;
 	int32 AliveCount = 0;
 	bool bLocked = false;

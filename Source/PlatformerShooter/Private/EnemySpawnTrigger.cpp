@@ -4,6 +4,7 @@
 
 #include "Components/BoxComponent.h"
 #include "ConscriptCharacter.h"
+#include "EnemyBarracks.h"
 #include "Engine/World.h"
 #include "HealthComponent.h"
 #include "IronMarchHUD.h"
@@ -31,40 +32,90 @@ void AEnemySpawnTrigger::BeginPlay()
 {
 	Super::BeginPlay();
 	Trigger->OnComponentBeginOverlap.AddDynamic(this, &AEnemySpawnTrigger::HandleOverlap);
+
+	// Barracks waves start when Kade comes near the barracks.
+	for (AEnemyBarracks* Barracks : SpawnFrom)
+	{
+		if (Barracks)
+		{
+			Barracks->RegisterWave(this);
+		}
+	}
+
+	// Placed guards count toward the lock zone, like the wave's own enemies.
+	for (AConscriptCharacter* Guard : PlacedEnemies)
+	{
+		if (Guard && !Guard->IsDead())
+		{
+			Guard->GetHealth()->OnDeath.AddDynamic(this, &AEnemySpawnTrigger::HandleEnemyDeath);
+			++AliveCount;
+		}
+	}
 }
 
 void AEnemySpawnTrigger::HandleOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
 {
-	if (bTriggered || UHealthComponent::GetTeamOf(OtherActor) != EIronTeam::Player)
+	if (bLockEngaged || UHealthComponent::GetTeamOf(OtherActor) != EIronTeam::Player)
 	{
 		return;
 	}
-	bTriggered = true;
 
 	if (bLockArena)
 	{
 		if (AKadeCharacter* Kade = Cast<AKadeCharacter>(OtherActor))
 		{
+			bLockEngaged = true;
 			const float X = GetActorLocation().X;
 			Kade->SetArenaLimits(X + LockLeft, X + LockRight);
 			bLocked = true;
 			AIronMarchHUD::ShowToast(this, TEXT("CLEAR THE AREA"));
 		}
+		StartWave(); // no-op if the barracks already started it
+		TryUnlock(); // everything may already be dead
 	}
-	SpawnNext();
+	else if (SpawnFrom.Num() == 0)
+	{
+		bLockEngaged = true; // (just "fired": this box only matters once)
+		StartWave();
+	}
+	// A barracks wave without a lock zone ignores the box: the barracks starts it.
+}
+
+void AEnemySpawnTrigger::StartWave()
+{
+	if (bWaveStarted)
+	{
+		return;
+	}
+	bWaveStarted = true;
+
+	// Barracks give a warning first (shutters up, lamps flashing), so the first enemy waits for it.
+	float WarningTime = 0.f;
+	for (AEnemyBarracks* Barracks : SpawnFrom)
+	{
+		if (Barracks)
+		{
+			Barracks->Alert();
+			WarningTime = FMath::Max(WarningTime, Barracks->WarningTime);
+		}
+	}
+	if (WarningTime > 0.f)
+	{
+		GetWorldTimerManager().SetTimer(SpawnTimer, this, &AEnemySpawnTrigger::SpawnNext, WarningTime, false);
+	}
+	else
+	{
+		SpawnNext();
+	}
 }
 
 void AEnemySpawnTrigger::SpawnNext()
 {
-	if (SpawnPoints.Num() == 0 || SpawnedCount >= EnemyCount)
+	if ((SpawnPoints.Num() == 0 && SpawnFrom.Num() == 0) || SpawnedCount >= EnemyCount)
 	{
 		return;
 	}
-
-	const FVector Location = GetActorTransform().TransformPosition(SpawnPoints[SpawnedCount % SpawnPoints.Num()]);
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	// Which enemy type: follow the sequence if there is one.
 	TSubclassOf<AConscriptCharacter> EnemyClass = ConscriptClass;
@@ -77,8 +128,24 @@ void AEnemySpawnTrigger::SpawnNext()
 		EnemyClass = AConscriptCharacter::StaticClass();
 	}
 
-	// Enemies face left (toward where Kade comes from); the AI turns them as needed.
-	if (AConscriptCharacter* Enemy = GetWorld()->SpawnActor<AConscriptCharacter>(EnemyClass, Location, FRotator(0.f, 180.f, 0.f), Params))
+	// From a barracks (taking turns), or at a spawn point.
+	AConscriptCharacter* Enemy = nullptr;
+	AEnemyBarracks* Barracks = SpawnFrom.Num() > 0 ? SpawnFrom[SpawnedCount % SpawnFrom.Num()].Get() : nullptr;
+	if (Barracks)
+	{
+		Enemy = Barracks->SpawnEnemy(EnemyClass);
+	}
+	else if (SpawnPoints.Num() > 0)
+	{
+		const FVector Location = GetActorTransform().TransformPosition(SpawnPoints[SpawnedCount % SpawnPoints.Num()]);
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+		// Enemies face left (toward where Kade comes from); the AI turns them as needed.
+		Enemy = GetWorld()->SpawnActor<AConscriptCharacter>(EnemyClass, Location, FRotator(0.f, 180.f, 0.f), Params);
+	}
+
+	if (Enemy)
 	{
 		Enemy->bFiresLow = Enemy->bCanFireLow && FMath::FRand() < LowShooterChance;
 		Enemy->GetHealth()->OnDeath.AddDynamic(this, &AEnemySpawnTrigger::HandleEnemyDeath);
@@ -89,6 +156,17 @@ void AEnemySpawnTrigger::SpawnNext()
 	if (SpawnedCount < EnemyCount)
 	{
 		GetWorldTimerManager().SetTimer(SpawnTimer, this, &AEnemySpawnTrigger::SpawnNext, SpawnInterval, false);
+	}
+	else
+	{
+		// That was the last one: the barracks can close once he is out.
+		for (AEnemyBarracks* Each : SpawnFrom)
+		{
+			if (Each)
+			{
+				Each->EndWave();
+			}
+		}
 	}
 }
 
