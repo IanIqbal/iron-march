@@ -102,7 +102,8 @@ void AConscriptAIController::Tick(float DeltaSeconds)
 	{
 		Me->FaceDirection(SideToPlayer);
 
-		// Aim at Kade's chest. Low shooters always fire straight ahead.
+		// Aim at Kade's chest from any angle (360 degrees), unless this enemy type snaps to 8 directions.
+		// Low shooters always fire straight ahead.
 		const FVector ToChest = (Player->GetActorLocation() + FVector(0.f, 0.f, 30.f)) - Me->GetMuzzleLocation();
 		FVector Aim = Me->bSnapAimToEightWay ? IronMarch::SnapToEightWay(ToChest) : ToChest.GetSafeNormal();
 		if (Me->bFiresLow)
