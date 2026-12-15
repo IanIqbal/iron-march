@@ -111,6 +111,10 @@ public:
 	/** How far right (X) the saved checkpoint in this level is. -infinity if none. */
 	float GetCheckpointX(const UObject* WorldContext) const;
 
+	/** True if Kade respawned at a checkpoint in this level and Actor lies to its left (already fought past).
+	 *  Waves and guards back there stay gone after a death reload instead of coming back. */
+	static bool IsBehindCheckpoint(const AActor* Actor);
+
 	const FIronLoadout& GetLoadout() const { return Loadout; }
 
 private:
