@@ -3,9 +3,11 @@
 #include "HealthComponent.h"
 
 #include "GameFramework/Actor.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "IronExplosion.h"
+#include "IronProjectile.h"
 
 UHealthComponent::UHealthComponent()
 {
@@ -53,6 +55,16 @@ void UHealthComponent::HandleAnyDamage(AActor* DamagedActor, float Damage, const
 		LastHitDirection = (!bLastHitExplosive && !CauserVelocity.IsNearlyZero())
 			? CauserVelocity.GetSafeNormal()
 			: (GetOwner()->GetActorLocation() - DamageCauser->GetActorLocation()).GetSafeNormal();
+	}
+
+	// Explosions (grenades, rockets, tank shells, barrels) bleed soldiers too. Bullets do their own blood,
+	// at the exact spot they hit. Heavier than a bullet, and thrown away from the blast.
+	ACharacter* Soldier = Cast<ACharacter>(GetOwner());
+	if (bLastHitExplosive && Soldier)
+	{
+		const FVector Chest = Soldier->GetActorLocation() + FVector(0.f, 0.f, 30.f);
+		AIronProjectile::SplatterBloodAt(GetDefault<AIronProjectile>(), GetWorld(), Chest, Soldier, LastHitDirection,
+			ExplosionBloodAmount, DamageCauser);
 	}
 
 	CurrentHealth = FMath::Max(CurrentHealth - Damage, 0.f);
