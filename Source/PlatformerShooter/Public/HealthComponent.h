@@ -32,6 +32,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Health")
 	bool bOnlyPlayerCanDamage = false;
 
+	/** Explosion blood on soldiers, as a multiple of a bullet hit's splatter (more splats, a bit bigger). */
+	UPROPERTY(EditAnywhere, Category = "Health", meta = (ClampMin = "0"))
+	float ExplosionBloodAmount = 1.6f;
+
 	/** Fired whenever health goes up or down. */
 	UPROPERTY(BlueprintAssignable, Category = "Health")
 	FIronHealthChanged OnHealthChanged;

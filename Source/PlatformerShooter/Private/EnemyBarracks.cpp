@@ -55,6 +55,15 @@ AEnemyBarracks::AEnemyBarracks()
 	Lintel         = IronMarch::CreateShape(this, TEXT("Lintel"),         EIronShape::Cube, Base, FVector(0.f, BarracksFrontY, 305.f),    FVector(1.8f, 0.2f, 1.1f));
 	Roof           = IronMarch::CreateShape(this, TEXT("Roof"),           EIronShape::Cube, Base, FVector(0.f, -480.f, 370.f),            FVector(6.4f, 4.8f, 0.2f));
 
+	// The walls are "surfaces" for traces only (blood splatter looks for WorldStatic behind a shot soldier),
+	// but never block anyone: they sit behind the play plane, and marchers only ever pass through the door.
+	for (UStaticMeshComponent* Wall : { BackWall.Get(), SideWallLeft.Get(), SideWallRight.Get(), FrontWallLeft.Get(), FrontWallRight.Get(), Lintel.Get() })
+	{
+		Wall->SetCollisionProfileName(TEXT("BlockAll")); // WorldStatic, like the rest of the level
+		Wall->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Wall->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+	}
+
 	// A black panel on the inside of the back wall: through the open door the barracks reads as dark inside.
 	Doorway = IronMarch::CreateShape(this, TEXT("Doorway"), EIronShape::Cube, Base, FVector(0.f, -675.f, 125.f), FVector(1.8f, 0.05f, 2.5f));
 

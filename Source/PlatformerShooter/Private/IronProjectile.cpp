@@ -158,45 +158,50 @@ void AIronProjectile::MakeExplosive(float InExplosionDamage, float InExplosionRa
 
 void AIronProjectile::SplatterBlood(const FVector& WoundLocation, AActor* Victim)
 {
-	UWorld* World = GetWorld();
-	if (!BloodSplatEffect || !World)
+	SplatterBloodAt(this, GetWorld(), WoundLocation, Victim, GetVelocity().GetSafeNormal(), 1.f, this);
+}
+
+void AIronProjectile::SplatterBloodAt(const AIronProjectile* Settings, UWorld* World, const FVector& WoundLocation,
+	AActor* Victim, const FVector& ShotDirection, float Amount, const AActor* AlsoIgnore)
+{
+	if (!Settings || !Settings->BloodSplatEffect || !World)
 	{
 		return;
 	}
 
 	// Three places blood can land: the floor under the soldier, the backdrop wall behind them
-	// (the camera sits on +Y, so "behind" is -Y), and whatever wall the bullet was heading for.
-	const FVector BulletDirection = GetVelocity().GetSafeNormal();
-	const FVector Directions[] = { FVector::DownVector, FVector(0.f, -1.f, 0.f), BulletDirection };
+	// (the camera sits on +Y, so "behind" is -Y), and whatever wall the shot (or blast) was heading for.
+	const FVector Directions[] = { FVector::DownVector, FVector(0.f, -1.f, 0.f), ShotDirection.GetSafeNormal() };
 
 	// Only level geometry counts as a surface, never other soldiers, the bullet or the victim.
 	FCollisionObjectQueryParams SurfaceTypes(ECC_WorldStatic);
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(IronBloodSplat), false, this);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(IronBloodSplat), false, AlsoIgnore);
 	Params.AddIgnoredActor(Victim);
 
 	for (const FVector& Direction : Directions)
 	{
 		if (Direction.IsNearlyZero())
 		{
-			continue; // the bullet had stopped, so it has no "ahead"
+			continue; // the shot had stopped, so it has no "ahead"
 		}
 
 		FHitResult Surface;
-		if (!World->LineTraceSingleByObjectType(Surface, WoundLocation, WoundLocation + Direction * BloodSplatReach, SurfaceTypes, Params))
+		if (!World->LineTraceSingleByObjectType(Surface, WoundLocation, WoundLocation + Direction * Settings->BloodSplatReach, SurfaceTypes, Params))
 		{
 			continue;
 		}
 
 		// Ground (normal pointing mostly up) gets the bigger, heavier splatter; walls get the normal amount.
 		const bool bIsFloor = Surface.ImpactNormal.Z > 0.7f;
-		const FIntPoint SplatCount = bIsFloor ? BloodFloorSplats : BloodWallSplats;
-		const float Scale = BloodSplatScale * (bIsFloor ? BloodFloorScaleMultiplier : 1.f);
+		const FIntPoint BaseCount = bIsFloor ? Settings->BloodFloorSplats : Settings->BloodWallSplats;
+		const FIntPoint SplatCount(FMath::RoundToInt(BaseCount.X * Amount), FMath::RoundToInt(BaseCount.Y * Amount));
+		const float Scale = Settings->BloodSplatScale * (bIsFloor ? Settings->BloodFloorScaleMultiplier : 1.f) * FMath::Sqrt(Amount);
 
 		// The splat is authored lying on a floor (its up axis is the surface normal), so pointing its Z along
 		// the hit normal lays it flat on any surface. Lift it 1 cm so it doesn't flicker inside the surface.
 		// Spawned inactive so the settings below are in place before the burst fires.
 		const FRotator OnSurface = FRotationMatrix::MakeFromZ(Surface.ImpactNormal).Rotator();
-		UNiagaraComponent* Splat = UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, BloodSplatEffect,
+		UNiagaraComponent* Splat = UNiagaraFunctionLibrary::SpawnSystemAtLocation(World, Settings->BloodSplatEffect,
 			Surface.ImpactPoint + Surface.ImpactNormal, OnSurface, FVector(Scale), true, false, ENCPoolMethod::AutoRelease);
 		if (!Splat)
 		{
@@ -206,8 +211,8 @@ void AIronProjectile::SplatterBlood(const FVector& WoundLocation, AActor* Victim
 		// These are the effect's own "User." parameters. Pooled components keep old values, so set all of them every time.
 		Splat->SetVariableInt(TEXT("User.Spawn Burst Min"), SplatCount.X);
 		Splat->SetVariableInt(TEXT("User.Spawn Burst Max"), SplatCount.Y);
-		Splat->SetVariableFloat(TEXT("User.Lifetime Min"), BloodSplatLifetime);
-		Splat->SetVariableFloat(TEXT("User.Lifetime Max"), BloodSplatLifetime);
+		Splat->SetVariableFloat(TEXT("User.Lifetime Min"), Settings->BloodSplatLifetime);
+		Splat->SetVariableFloat(TEXT("User.Lifetime Max"), Settings->BloodSplatLifetime);
 		Splat->SetVariableFloat(TEXT("User.Lifetime Multiply"), 1.f); // so the lifetime above is plain seconds
 		Splat->Activate(true);
 	}

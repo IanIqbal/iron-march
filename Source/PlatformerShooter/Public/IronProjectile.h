@@ -97,6 +97,16 @@ private:
 	/** Paints blood on the floor below, the wall behind and the wall ahead of a wounded soldier. */
 	void SplatterBlood(const FVector& WoundLocation, AActor* Victim);
 
+public:
+	/**
+	 * Blood onto the floor under the victim, the wall behind them, and whatever is along ShotDirection.
+	 * Uses the blood settings of Settings (a projectile, or the projectile class defaults).
+	 * Amount scales the splat count and size (explosions use more than bullets).
+	 * Shared by bullets (on hit) and the HealthComponent (explosions: grenades, rockets, shells, barrels).
+	 */
+	static void SplatterBloodAt(const AIronProjectile* Settings, UWorld* World, const FVector& WoundLocation,
+		AActor* Victim, const FVector& ShotDirection, float Amount = 1.f, const AActor* AlsoIgnore = nullptr);
+
 	EIronTeam Team = EIronTeam::Neutral;
 	float Damage = 10.f;
 	float ExplosionDamage = 0.f;
