@@ -151,7 +151,10 @@ void FKadeAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds
 	// --- Ground locomotion ---
 	// Kade always faces his aim, so running the other way means jogging backwards.
 	const float Facing = Character->GetActorForwardVector().X >= 0.f ? 1.f : -1.f;
-	const float ForwardSpeed = Velocity.X * Facing; // + = toward the way he faces
+	// Normally everyone moves only along X. The exception is an enemy marching out of a barracks
+	// toward the camera (off the play plane): then his speed along Y is "forward".
+	const bool bWalkingTowardCamera = FMath::Abs(Velocity.Y) > FMath::Abs(Velocity.X);
+	const float ForwardSpeed = bWalkingTowardCamera ? Velocity.Size2D() : Velocity.X * Facing; // + = toward the way he faces
 	const float SpeedAlpha = FMath::Clamp(FMath::Abs(ForwardSpeed) / 300.f, 0.f, 1.f); // full jog from 300 cm/s
 	const bool bGrounded = !bInAir;
 	const float TargetForward  = (bGrounded && ForwardSpeed > 10.f)  ? SpeedAlpha : 0.f;
