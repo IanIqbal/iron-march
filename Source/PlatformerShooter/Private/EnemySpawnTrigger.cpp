@@ -7,6 +7,7 @@
 #include "EnemyBarracks.h"
 #include "Engine/World.h"
 #include "HealthComponent.h"
+#include "IronMarchGameInstance.h"
 #include "IronMarchHUD.h"
 #include "KadeCharacter.h"
 #include "Kismet/GameplayStatics.h"
@@ -31,6 +32,17 @@ AEnemySpawnTrigger::AEnemySpawnTrigger()
 void AEnemySpawnTrigger::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// Respawned at a checkpoint past this wave: it was already fought, so it stays done.
+	// (Its barracks may still be near enough to call StartWave, but that is now a no-op.)
+	if (UIronMarchGameInstance::IsBehindCheckpoint(this))
+	{
+		bWaveStarted = true;
+		bLockEngaged = true;
+		SpawnedCount = EnemyCount;
+		return;
+	}
+
 	Trigger->OnComponentBeginOverlap.AddDynamic(this, &AEnemySpawnTrigger::HandleOverlap);
 
 	// Barracks waves start when Kade comes near the barracks.
@@ -45,7 +57,8 @@ void AEnemySpawnTrigger::BeginPlay()
 	// Placed guards count toward the lock zone, like the wave's own enemies.
 	for (AConscriptCharacter* Guard : PlacedEnemies)
 	{
-		if (Guard && !Guard->IsDead())
+		// Guards behind the checkpoint remove themselves (see AConscriptCharacter::BeginPlay): don't wait for them.
+		if (IsValid(Guard) && !Guard->IsDead() && !UIronMarchGameInstance::IsBehindCheckpoint(Guard))
 		{
 			Guard->GetHealth()->OnDeath.AddDynamic(this, &AEnemySpawnTrigger::HandleEnemyDeath);
 			++AliveCount;

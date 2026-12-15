@@ -13,6 +13,7 @@
 #include "ConscriptAIController.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HealthComponent.h"
+#include "IronMarchGameInstance.h"
 #include "IronMarchTypes.h"
 #include "IronProjectile.h"
 #include "ScrapPickup.h"
@@ -138,6 +139,18 @@ void AConscriptCharacter::OnConstruction(const FTransform& Transform)
 void AConscriptCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// A guard placed in the level, behind the checkpoint Kade respawned at: he was already passed
+	// (and most likely killed), so he doesn't come back after a death reload. Spawned enemies are kept.
+	if (IsNetStartupActor() && UIronMarchGameInstance::IsBehindCheckpoint(this)) // net-startup = placed in the level
+	{
+		if (AController* AI = GetController())
+		{
+			AI->Destroy();
+		}
+		Destroy();
+		return;
+	}
 
 	// Enemies bump into each other (Pawn = Block), so a group spreads out instead of stacking.
 	// Bullets still hit us either way: they look for the Pawn object type, not this response.

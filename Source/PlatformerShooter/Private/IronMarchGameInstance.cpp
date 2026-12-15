@@ -36,6 +36,12 @@ float UIronMarchGameInstance::GetCheckpointX(const UObject* WorldContext) const
 	return GetRespawnTransform(WorldContext, Transform) ? Transform.GetLocation().X : -UE_BIG_NUMBER;
 }
 
+bool UIronMarchGameInstance::IsBehindCheckpoint(const AActor* Actor)
+{
+	const UIronMarchGameInstance* GameInstance = Actor ? Cast<UIronMarchGameInstance>(Actor->GetGameInstance()) : nullptr;
+	return GameInstance && Actor->GetActorLocation().X < GameInstance->GetCheckpointX(Actor);
+}
+
 // =============================================================================
 // Game flow
 // =============================================================================

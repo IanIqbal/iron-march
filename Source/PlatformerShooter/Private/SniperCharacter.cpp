@@ -16,7 +16,6 @@ ASniperCharacter::ASniperCharacter()
 
 	// One big, slow-to-arrive, clearly-announced shot.
 	bHoldsPosition = true;
-	bSnapAimToEightWay = false;
 	bCanFireLow = false;
 	FireRange = 1500.f;
 	WarnTime = 1.3f;

@@ -234,9 +234,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Conscript|AI")
 	bool bHoldsPosition = false;
 
-	/** Aim in 8 directions like Kade (readable). Snipers aim freely. */
+	/** Snap the aim to the nearest of 8 directions (older, easier to read).
+	 *  Off by default: enemies aim at any angle (360 degrees), straight at Kade, like his mouse/stick aim.
+	 *  The aim still locks during the red warning, so shots stay dodgeable. */
 	UPROPERTY(EditDefaultsOnly, Category = "Conscript|AI")
-	bool bSnapAimToEightWay = true;
+	bool bSnapAimToEightWay = false;
 
 protected:
 	virtual void BeginPlay() override;
